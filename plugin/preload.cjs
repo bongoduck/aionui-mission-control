@@ -115,8 +115,8 @@ function initMissionControlPreload(host) {
       .as-btn.danger:hover{background:rgba(200,75,75,.08);border-color:#c84b4b}
       .as-btn.danger.arm{background:#c84b4b;border-color:#c84b4b;color:#fff}
       .as-btn.arm-warn{background:#c2842c;border-color:#c2842c;color:#fff}
-      .as-list{display:flex;flex-direction:column;gap:9px}
-      .as-row{display:flex;align-items:center;justify-content:space-between;gap:14px;padding:13px 18px;border-radius:12px;background:var(--bg-base,#fff);border:1px solid rgba(15,23,42,.04);box-shadow:0 1px 2px rgba(15,23,42,.025);flex-wrap:nowrap;transition:border-color .14s,box-shadow .14s}
+      .as-list{display:flex;flex-direction:column;gap:12px}
+      .as-row{display:flex;align-items:center;justify-content:space-between;gap:24px;padding:15px 20px;border-radius:12px;background:var(--bg-base,#fff);border:1px solid rgba(15,23,42,.04);box-shadow:0 1px 2px rgba(15,23,42,.025);flex-wrap:nowrap;transition:border-color .14s,box-shadow .14s}
       body[arco-theme="dark"] .as-row,[data-theme="dark"] .as-row{background:var(--bg-2,#262626);border-color:rgba(255,255,255,.06);box-shadow:none}
       .as-row:hover{border-color:rgba(15,23,42,.11);box-shadow:0 2px 6px rgba(15,23,42,.04)}
       body[arco-theme="dark"] .as-row:hover,[data-theme="dark"] .as-row:hover{border-color:rgba(255,255,255,.14)}
@@ -615,6 +615,7 @@ function initMissionControlPreload(host) {
           <button id="as-np-submit" class="as-btn sm dark" style="flex:0 0 auto">${esc(t("createBtn"))}</button>
         </div>
       </div>
+      <div id="as-del-proj-box" class="as-drawer" style="margin-top:0;margin-bottom:12px"></div>
       <div class="as-list">
         ${!projects.length ? `<div class="as-empty">No projects pinned yet. Click "+ ${esc(t("projectsTitle"))}" to add one.</div>` : projects.map(p => {
           const canOpen = typeof p.path === "string" && (/^[a-z]:[\\/]/i.test(p.path) || p.path.startsWith("/"));
@@ -696,7 +697,86 @@ function initMissionControlPreload(host) {
     });
     pane.querySelectorAll("[data-p-drop]").forEach(b => b.addEventListener("click", async () => { await invoke("hub-update-project", b.dataset.pDrop, { status: "dropped" }); loadAndRenderRadar(); }));
     pane.querySelectorAll("[data-p-active]").forEach(b => b.addEventListener("click", async () => { await invoke("hub-update-project", b.dataset.pActive, { status: "active" }); loadAndRenderRadar(); }));
-    bind2Click("[data-p-del]", async b => { await invoke("hub-delete-project", b.dataset.pDel); showToast(t("toastProjDeleted")); loadAndRenderRadar(); });
+    const fmtBytes = b => {
+      const n = Number(b || 0);
+      if (n < 1024) return `${n} B`;
+      if (n < 1048576) return `${(n / 1024).toFixed(1)} KB`;
+      if (n < 1073741824) return `${(n / 1048576).toFixed(1)} MB`;
+      return `${(n / 1073741824).toFixed(2)} GB`;
+    };
+    pane.querySelectorAll("[data-p-del]").forEach(b => b.addEventListener("click", async () => {
+      const proj = projects.find(p => p.id === b.dataset.pDel);
+      const box = pane.querySelector("#as-del-proj-box");
+      if (!proj || !box) return;
+      box.classList.add("open");
+      box.innerHTML = `<div class="as-sec-head" style="margin-bottom:0"><span class="as-sec-title">${esc(t("projDelTitle"))} · ${esc(proj.name)}</span></div><div class="as-note">${esc(t("projInspecting"))}</div>`;
+      box.scrollIntoView({ behavior: "smooth", block: "nearest" });
+
+      const info = proj.path ? await invoke("inspect-project-folder", proj.path, proj.id) : { ok: true, hasPath: false, exists: false };
+      let detailHtml = "";
+      if (!info?.hasPath) {
+        detailHtml = `<div class="as-note">${esc(t("projNoPath"))}</div>`;
+      } else if (!info.exists) {
+        detailHtml = `<div class="as-mono">${esc(info.resolvedPath || proj.path)}</div><div class="as-note">${esc(t("projMissingDir"))}</div>`;
+      } else {
+        const sizeLabel = `${fmtBytes(info.sizeBytes)}${info.sizeCapped ? "+" : ""}`;
+        const countLabel = zh
+          ? `${info.fileCount}${info.sizeCapped ? "+" : ""} 個檔案 · ${info.dirCount} 個子資料夾`
+          : `${info.fileCount}${info.sizeCapped ? "+" : ""} files · ${info.dirCount} folders`;
+        const modLabel = info.lastModified ? info.lastModified.replace("T", " ").slice(0, 16) : "";
+        const entriesHtml = (info.topEntries || []).length
+          ? `<div style="display:flex;flex-wrap:wrap;gap:6px;align-items:center"><span class="as-note">${esc(t("projContentsLabel"))}:</span>${info.topEntries.map(e => `<span class="as-tag">${esc(e.isDir ? e.name + "/" : e.name)}</span>`).join("")}</div>`
+          : "";
+        detailHtml = `
+          <div class="as-mono" style="word-break:break-all">${esc(info.resolvedPath)}</div>
+          <div style="display:flex;flex-wrap:wrap;gap:8px;align-items:center">
+            <span class="as-tag">${esc(sizeLabel)}</span>
+            <span class="as-tag">${esc(countLabel)}</span>
+            ${modLabel ? `<span class="as-tag">${esc(modLabel)}</span>` : ""}
+            ${info.hasGit ? `<span class="as-tag warn">${esc(t("projGitWarn"))}</span>` : ""}
+          </div>
+          ${proj.summary ? `<div class="as-row-sub" style="margin-top:0">${esc(proj.summary)}</div>` : ""}
+          ${entriesHtml}
+          ${!info.safeToTrash && info.unsafeReason ? `<div class="as-banner" style="margin-bottom:0">${esc(info.unsafeReason)}</div>` : ""}
+        `;
+      }
+
+      box.innerHTML = `
+        <div class="as-sec-head" style="margin-bottom:0">
+          <span class="as-sec-title">${esc(t("projDelTitle"))} · ${esc(proj.name)}</span>
+          <button id="as-dp-close" class="as-btn sm ghost">${esc(t("collapseBtn"))}</button>
+        </div>
+        ${detailHtml}
+        <div style="display:flex;justify-content:flex-end;gap:8px;flex-wrap:wrap">
+          ${info?.exists ? `<button id="as-dp-open" class="as-btn sm">${esc(t("openDirBtn"))}</button>` : ""}
+          <button id="as-dp-list" class="as-btn sm">${esc(t("projRemoveOnly"))}</button>
+          ${info?.exists && info?.safeToTrash ? `<button id="as-dp-trash" class="as-btn sm danger">${esc(t("projRemoveTrash"))}</button>` : ""}
+        </div>
+      `;
+      box.querySelector("#as-dp-close")?.addEventListener("click", () => box.classList.remove("open"));
+      box.querySelector("#as-dp-open")?.addEventListener("click", () => invoke("open-path", info.resolvedPath));
+      box.querySelector("#as-dp-list")?.addEventListener("click", async () => {
+        const r = await invoke("hub-delete-project", proj.id, { trashFolder: false });
+        showToast(r?.ok ? t("toastProjDeleted") : (r?.error || t("toastActionFailed")));
+        if (r?.ok) loadAndRenderRadar();
+      });
+      const trashBtn = box.querySelector("#as-dp-trash");
+      if (trashBtn) {
+        trashBtn.addEventListener("click", async () => {
+          if (!trashBtn.classList.contains("arm")) {
+            trashBtn.classList.add("arm");
+            trashBtn.textContent = t("projTrashConfirm");
+            setTimeout(() => { if (trashBtn.isConnected && trashBtn.classList.contains("arm")) { trashBtn.classList.remove("arm"); trashBtn.textContent = t("projRemoveTrash"); } }, 3500);
+            return;
+          }
+          trashBtn.disabled = true;
+          const r = await invoke("hub-delete-project", proj.id, { trashFolder: true });
+          showToast(r?.ok ? (zh ? "已移出清單並將資料夾送至資源回收筒" : "Removed project and moved folder to Recycle Bin") : (r?.error || t("toastActionFailed")));
+          if (r?.ok) loadAndRenderRadar();
+          else trashBtn.disabled = false;
+        });
+      }
+    }));
     pane.querySelectorAll("#as-task-seg .as-seg-btn").forEach(b => b.addEventListener("click", () => { taskFilter = b.dataset.tf; loadAndRenderRadar(); }));
     pane.querySelector("#as-new-task-toggle")?.addEventListener("click", () => pane.querySelector("#as-new-task-box")?.classList.toggle("open"));
     pane.querySelector("#as-nt-submit")?.addEventListener("click", async () => {

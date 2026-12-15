@@ -1622,6 +1622,175 @@ function aionMissionControlMain({ app, appPath, ipcMain, shell, httpRequest, use
     return data;
   }
 
+  function inspectProjectFolder(rawPath, { excludeProjectId = null } = {}) {
+    const clean = String(rawPath || "").trim();
+    if (!clean) {
+      return { ok: true, hasPath: false, exists: false, resolvedPath: "", safeToTrash: false, unsafeReason: "No folder path linked" };
+    }
+    const resolved = path.resolve(clean);
+    if (!fs.existsSync(resolved)) {
+      return { ok: true, hasPath: true, exists: false, resolvedPath: resolved, sizeBytes: 0, fileCount: 0, dirCount: 0, lastModified: null, hasGit: false, topEntries: [], safeToTrash: false, unsafeReason: "Folder not found on disk" };
+    }
+    let lstat;
+    try { lstat = fs.lstatSync(resolved); } catch (e) {
+      return { ok: false, error: e.message || String(e) };
+    }
+    if (!lstat.isDirectory()) {
+      return { ok: true, hasPath: true, exists: true, resolvedPath: resolved, sizeBytes: lstat.size || 0, fileCount: 1, dirCount: 0, lastModified: new Date(lstat.mtimeMs).toISOString(), hasGit: false, topEntries: [{ name: path.basename(resolved), isDir: false, sizeBytes: lstat.size || 0 }], safeToTrash: false, unsafeReason: "Path points to a single file rather than a project directory" };
+    }
+
+    const norm = p => path.resolve(p).replace(/[\\/]+$/, "").toLowerCase();
+    const targetNorm = norm(resolved);
+    const homeNorm = norm(os.homedir());
+
+    let safeToTrash = true;
+    let unsafeReason = "";
+
+    if (lstat.isSymbolicLink()) {
+      safeToTrash = false;
+      unsafeReason = "Symbolic link / NTFS junction — manage manually in Explorer";
+    }
+    const parsed = path.parse(resolved);
+    const relFromRoot = resolved.slice(parsed.root.length).split(/[\\/]+/).filter(Boolean);
+    if (safeToTrash && relFromRoot.length < 2) {
+      safeToTrash = false;
+      unsafeReason = "Protected drive root or top-level system directory";
+    }
+    const protectedSet = new Set([
+      homeNorm,
+      norm(path.join(os.homedir(), "Desktop")),
+      norm(path.join(os.homedir(), "Documents")),
+      norm(path.join(os.homedir(), "Downloads")),
+      norm(path.join(os.homedir(), "Pictures")),
+      norm(path.join(os.homedir(), "Videos")),
+      norm(path.join(os.homedir(), "Music")),
+      norm(path.join(os.homedir(), "AppData")),
+      norm(resolvedUserData),
+      norm(resolvedAppPath),
+      portableRoot ? norm(portableRoot) : "",
+    ].filter(Boolean));
+
+    const protectedAncestors = [homeNorm, norm(resolvedUserData), norm(resolvedAppPath), portableRoot ? norm(portableRoot) : ""].filter(Boolean);
+    if (safeToTrash && (protectedSet.has(targetNorm) || protectedAncestors.some(a => a.startsWith(targetNorm + path.sep)))) {
+      safeToTrash = false;
+      unsafeReason = "Protected system, user profile, or AionUI runtime directory";
+    }
+
+    // Refuse trashing a parent container that holds other pinned projects
+    if (safeToTrash) {
+      const td = readTasksData();
+      const childProj = (td.projects || []).find(p => {
+        if (!p?.path || p.id === excludeProjectId) return false;
+        const pNorm = norm(p.path);
+        return pNorm !== targetNorm && pNorm.startsWith(targetNorm + path.sep);
+      });
+      if (childProj) {
+        safeToTrash = false;
+        unsafeReason = `Parent container of another pinned project ("${childProj.name}")`;
+      }
+    }
+
+    // Bounded read-only walk (max depth 6, max 15000 entries, max 250ms)
+    let sizeBytes = 0, fileCount = 0, dirCount = 0, latestMs = lstat.mtimeMs || 0;
+    let sizeCapped = false, visited = 0;
+    const deadline = Date.now() + 250;
+    let hasGit = false;
+    const topEntries = [];
+
+    try {
+      const topList = fs.readdirSync(resolved, { withFileTypes: true });
+      for (const ent of topList) {
+        if (ent.name === ".git") hasGit = true;
+        if (topEntries.length < 10 && ent.name !== ".git") {
+          let sz = 0;
+          try { if (!ent.isDirectory()) sz = fs.statSync(path.join(resolved, ent.name)).size || 0; } catch {}
+          topEntries.push({ name: ent.name, isDir: ent.isDirectory(), sizeBytes: sz });
+        }
+      }
+      topEntries.sort((a, b) => Number(b.isDir) - Number(a.isDir) || b.sizeBytes - a.sizeBytes);
+    } catch {}
+
+    function walk(dir, depth) {
+      if (depth > 6 || visited >= 15000 || Date.now() > deadline) { sizeCapped = true; return; }
+      let ents;
+      try { ents = fs.readdirSync(dir, { withFileTypes: true }); } catch { return; }
+      for (const ent of ents) {
+        visited++;
+        if (visited >= 15000 || Date.now() > deadline) { sizeCapped = true; return; }
+        const full = path.join(dir, ent.name);
+        try {
+          const st = fs.lstatSync(full);
+          if (st.mtimeMs > latestMs) latestMs = st.mtimeMs;
+          if (st.isSymbolicLink()) continue;
+          if (st.isDirectory()) {
+            dirCount++;
+            walk(full, depth + 1);
+          } else {
+            fileCount++;
+            sizeBytes += st.size || 0;
+          }
+        } catch {}
+      }
+    }
+    walk(resolved, 0);
+
+    return {
+      ok: true,
+      hasPath: true,
+      exists: true,
+      resolvedPath: resolved,
+      sizeBytes,
+      sizeCapped,
+      fileCount,
+      dirCount,
+      lastModified: latestMs > 0 ? new Date(latestMs).toISOString() : null,
+      hasGit,
+      topEntries: topEntries.slice(0, 8),
+      safeToTrash,
+      unsafeReason,
+    };
+  }
+
+  async function deleteProjectEntry(id, opts = {}) {
+    const trashFolder = Boolean(opts && opts.trashFolder);
+    const td = readTasksData();
+    const target = (td.projects || []).find(p => p.id === id);
+    if (!target) return { ok: false, error: "Not found" };
+
+    let trashed = false;
+    let trashedPath = "";
+    let sizeBytes = 0;
+
+    if (trashFolder && target.path) {
+      const info = inspectProjectFolder(target.path, { excludeProjectId: id });
+      if (!info.ok) return { ok: false, error: info.error || "Inspection failed" };
+      if (info.exists) {
+        if (!info.safeToTrash) {
+          return { ok: false, error: `Refused to trash folder: ${info.unsafeReason}` };
+        }
+        if (!shell || typeof shell.trashItem !== "function") {
+          return { ok: false, error: "OS Recycle Bin API unavailable; delete manually in Explorer" };
+        }
+        try {
+          await shell.trashItem(info.resolvedPath);
+          trashed = true;
+          trashedPath = info.resolvedPath;
+          sizeBytes = info.sizeBytes || 0;
+        } catch (e) {
+          return { ok: false, error: `Move to Recycle Bin failed: ${e.message || e}` };
+        }
+      }
+    }
+
+    let removed = false;
+    const data = writeTasksData(d => {
+      const n = d.projects.length;
+      d.projects = d.projects.filter(p => p.id !== id);
+      removed = d.projects.length < n;
+    });
+    return removed ? { ok: true, trashed, trashedPath, sizeBytes, data } : { ok: false, error: "Not found" };
+  }
+
   if (ipcMain) {
     const handle = (ch, fn) => {
       try { ipcMain.removeHandler(ch); } catch {}
@@ -1687,11 +1856,8 @@ function aionMissionControlMain({ app, appPath, ipcMain, shell, httpRequest, use
       const data = writeTasksData(d => { for (const p of d.projects || []) if (p.id === id) { found = true; if (patch.status) p.status = patch.status; p.updated_at = new Date().toISOString(); } });
       return found ? { ok: true, data } : { ok: false, error: "Not found" };
     });
-    handle("aion-suite:hub-delete-project", (_e, id) => {
-      let removed = false;
-      const data = writeTasksData(d => { const n = d.projects.length; d.projects = d.projects.filter(p => p.id !== id); removed = d.projects.length < n; });
-      return removed ? { ok: true, data } : { ok: false, error: "Not found" };
-    });
+    handle("aion-suite:inspect-project-folder", (_e, pPath, projId) => inspectProjectFolder(pPath, { excludeProjectId: projId || null }));
+    handle("aion-suite:hub-delete-project", (_e, id, opts) => deleteProjectEntry(id, opts || {}));
     handle("aion-suite:ext-installed", async () => {
       const res = await getInstalledExtensions();
       return { ok: true, items: res.items, scopes: res.scopes };
@@ -1726,7 +1892,7 @@ function aionMissionControlMain({ app, appPath, ipcMain, shell, httpRequest, use
     });
   }
 
-  return { readCfg, writeCfg, getOllamaStatus, getAionProviders, getActiveSessions, archiveSession, checkUpdates, runUpdate, cleanupOldUpdateBinaries, classifyCliSource, classifySkillFunction, execCmdSafe, runSpawnStream, buildWinCmdArgs, translateText, getSkillScopes, getInstalledExtensions, fetchOfficialSkillCatalog, parseGitHubSkillTarget, inspectGitHubSkills, searchOnlineExtensions, importSkillMdFromGitHub, syncSkillToScopes, removeInstalledSkill, readTasksData, writeTasksData };
+  return { readCfg, writeCfg, getOllamaStatus, getAionProviders, getActiveSessions, archiveSession, checkUpdates, runUpdate, cleanupOldUpdateBinaries, classifyCliSource, classifySkillFunction, execCmdSafe, runSpawnStream, buildWinCmdArgs, translateText, getSkillScopes, getInstalledExtensions, fetchOfficialSkillCatalog, parseGitHubSkillTarget, inspectGitHubSkills, searchOnlineExtensions, importSkillMdFromGitHub, syncSkillToScopes, removeInstalledSkill, inspectProjectFolder, deleteProjectEntry, readTasksData, writeTasksData };
 }
 
 module.exports = function init(ctx) {

@@ -189,7 +189,7 @@ async function main() {
     const apiWithTrash = aionSuiteMain({
       userDataDir: tmpDir,
       shell: {
-        trashItem: async (p) => { trashedPaths.push(p); fs.rmSync(p, { force: true }); },
+        trashItem: async (p) => { trashedPaths.push(p); fs.rmSync(p, { recursive: true, force: true }); },
       },
     });
     const cleanRes = await apiWithTrash.cleanupOldUpdateBinaries(fakeExe);
@@ -279,6 +279,52 @@ async function main() {
     assert.strictEqual(rmOk.ok, true, "Must delete writable user-installed skill");
     assert.strictEqual(fs.existsSync(path.join(tmpDir, "aionui", "skills", "global-demo")), false);
     console.log("[11] Multi-Agent & Global Skill Hub (scopes, YAML, URL parser, sync, safety guards): PASS");
+
+    // Project folder inspector & safe Recycle Bin delete guards
+    const wsParent = path.join(tmpDir, "ws-projects");
+    const disposableProj = path.join(wsParent, "old-demo-proj");
+    const keepSiblingProj = path.join(wsParent, "active-sibling");
+    fs.mkdirSync(path.join(disposableProj, ".git"), { recursive: true });
+    fs.mkdirSync(path.join(disposableProj, "src"), { recursive: true });
+    fs.mkdirSync(keepSiblingProj, { recursive: true });
+    fs.writeFileSync(path.join(disposableProj, "README.md"), "# Old Demo Project\n", "utf8");
+    fs.writeFileSync(path.join(disposableProj, "src", "index.js"), "console.log(123);\n", "utf8");
+    api.writeTasksData(d => {
+      d.projects.push({ id: "p-parent", name: "Parent Container", path: wsParent, status: "active" });
+      d.projects.push({ id: "p-old", name: "Old Demo", path: disposableProj, status: "archived" });
+      d.projects.push({ id: "p-sib", name: "Active Sibling", path: keepSiblingProj, status: "active" });
+    });
+
+    const pInfo = api.inspectProjectFolder(disposableProj, { excludeProjectId: "p-old" });
+    assert.strictEqual(pInfo.exists, true);
+    assert.strictEqual(pInfo.hasGit, true, "Must detect .git directory");
+    assert(pInfo.fileCount >= 2 && pInfo.dirCount >= 2 && pInfo.sizeBytes > 0, "Must report real file/dir counts and size");
+    assert(pInfo.topEntries.some(e => e.name === "src" && e.isDir) && pInfo.topEntries.some(e => e.name === "README.md"), "Must list top folder entries");
+    assert.strictEqual(pInfo.safeToTrash, true);
+
+    // Safety locks: refuse parent container of another project & refuse userData dir
+    const parentInfo = api.inspectProjectFolder(wsParent, { excludeProjectId: "p-parent" });
+    assert.strictEqual(parentInfo.safeToTrash, false, "Must block trashing parent container holding other pinned projects");
+    const udInfo = api.inspectProjectFolder(tmpDir);
+    assert.strictEqual(udInfo.safeToTrash, false, "Must block trashing AionUI userData dir");
+
+    // Delete with trashFolder=true via mocked Recycle Bin
+    const trashParentRes = await apiWithTrash.deleteProjectEntry("p-parent", { trashFolder: true });
+    assert.strictEqual(trashParentRes.ok, false, "deleteProjectEntry must refuse trashing parent container");
+    assert.strictEqual(fs.existsSync(wsParent), true);
+
+    const trashOldRes = await apiWithTrash.deleteProjectEntry("p-old", { trashFolder: true });
+    assert.strictEqual(trashOldRes.ok, true);
+    assert.strictEqual(trashOldRes.trashed, true);
+    assert.strictEqual(fs.existsSync(disposableProj), false, "Disposable project folder must move to Recycle Bin");
+    assert.strictEqual(fs.existsSync(keepSiblingProj), true, "Sibling project folder must remain untouched");
+
+    // Delete with trashFolder=false keeps folder on disk
+    const listOnlyRes = await apiWithTrash.deleteProjectEntry("p-sib", { trashFolder: false });
+    assert.strictEqual(listOnlyRes.ok, true);
+    assert.strictEqual(listOnlyRes.trashed, false);
+    assert.strictEqual(fs.existsSync(keepSiblingProj), true, "List-only removal must preserve folder on disk");
+    console.log("[12] Project folder inspector & safe Recycle Bin delete guards: PASS");
   } finally {
     fs.rmSync(tmpDir, { recursive: true, force: true });
   }
