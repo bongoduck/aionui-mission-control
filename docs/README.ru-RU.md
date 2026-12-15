@@ -25,7 +25,11 @@
 
 <br>
 
-<img src="assets/preview.svg" alt="AionUI Mission Control" width="900">
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="assets/overview-dark.png">
+  <source media="(prefers-color-scheme: light)" srcset="assets/overview-light.png">
+  <img src="assets/overview-light.png" alt="AionUI Mission Control" width="900">
+</picture>
 
 </div>
 
@@ -47,7 +51,12 @@
 | **Чаты и задачи** | Список активных диалогов, быстрый переход в чат и папку workspace, портативный JSON-трекер задач (`customTasksPath` / `AIONUI_TASKS_FILE`). |
 | **Центр обновлений в 1 клик** | Проверка версий AionUI, Ollama и всех CLI-агентов из `agent_metadata` с живым прогресс-баром обновления (`npm`, `agy update`, `winget`/`brew`). |
 | **Плагины и Safe Delete** | Включение плагинов, редактирование `boolean`/`select`/`number` настроек (включая режим `trash`/`quarantine` и срок хранения) и управление карантином. |
-| **Мультиязычный Extension Hub** | Просмотр `iOfficeAI/AionHub` и поиск расширений/MCP/навыков на GitHub с автопереводом и безопасным импортом только `SKILL.md`. |
+| **Мультиагентный Skill Hub** | `iOfficeAI/AionHub`, **73+ официальных навыков** (`anthropics/skills`, `openai/skills`, `vercel-labs/agent-skills`) и сканирование любых GitHub URL; установка и синхронизация чистого `SKILL.md` между **AionUI**, **Global (`~/.agents/skills`)**, **Antigravity**, **Codex**, **Claude Code**, **Gemini CLI**, **Cursor** и своими папками. |
+
+| Light Mode | Dark Mode |
+|---|---|
+| <img src="assets/skill-hub-light.png" alt="Skill Hub Light" width="440"> | <img src="assets/skill-hub-dark.png" alt="Skill Hub Dark" width="440"> |
+| <img src="assets/overview-light.png" alt="Overview Light" width="440"> | <img src="assets/overview-dark.png" alt="Overview Dark" width="440"> |
 
 > [!IMPORTANT]
 > **Безопасность и приватность**: API-ключи остаются строго в main-процессе Electron, все IPC проверяют `senderFrame`, а Extension Hub импортирует только чистый Markdown `SKILL.md`.

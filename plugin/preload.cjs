@@ -37,10 +37,11 @@ function initMissionControlPreload(host) {
   let toolMode = "refine_prompt";
   let currentReqId = null;
 
-  let hostPage = null, navBtn = null, prevMainPos = null, hostMainRef = null;
+  let hostPage = null, navBtn = null, prevMainPos = null, hostMainRef = null, shellLang = "";
   let isOpen = false, activeTab = "control", lastTabIdx = 0, sysInfo = null, hubData = null;
   const TAB_ORDER = ["control", "radar", "ext", "plugins"];
-  let extMode = "online", extCat = "all", extSource = "all", extOnlineItems = [], extInstalledItems = [], extShowOrig = new Set(), extLastLang = "", extRateLimited = false;
+  const EXT_PAGE_SIZE = 10;
+  let extMode = "online", extCat = "all", extFuncFilter = "all", extSource = "all", extOnlineItems = [], extInstalledItems = [], extScopes = [], extScopeFilter = "all", extPage = 1, extShowOrig = new Set(), extLastLang = "", extRateLimited = false, extGhRateLimited = false;
   let taskFilter = "open", updatesCache = null;
 
   const SVG = {
@@ -69,7 +70,7 @@ function initMissionControlPreload(host) {
       @keyframes asSlideRight{from{opacity:.25;transform:translateX(-16px)}to{opacity:1;transform:translateX(0)}}
       .as-head-wrap{flex-shrink:0;background:var(--bg-1,#f9fafb);padding:32px 40px 0;box-sizing:border-box}
       body[arco-theme="dark"] .as-head-wrap,[data-theme="dark"] .as-head-wrap{background:var(--bg-1,#1a1a1a)}
-      .as-scroll{flex:1;overflow-y:auto;overflow-x:hidden;padding:18px 40px 48px;box-sizing:border-box}
+      .as-scroll{flex:1;overflow-y:auto;overflow-x:hidden;scrollbar-gutter:stable;padding:18px 40px 48px;box-sizing:border-box}
       .as-scroll::-webkit-scrollbar{width:6px}
       .as-scroll::-webkit-scrollbar-thumb{background:rgba(100,116,139,.28);border-radius:99px}
       .as-scroll::-webkit-scrollbar-track{background:transparent}
@@ -126,6 +127,7 @@ function initMissionControlPreload(host) {
       .as-row-act{display:flex;align-items:center;justify-content:flex-end;gap:8px;flex-shrink:0}
       .as-tag{display:inline-flex;align-items:center;gap:5px;font-size:11px;font-weight:500;color:var(--color-text-2,#5c6470);background:var(--color-fill-2,#f1f3f6);border:0;padding:2px 8px;border-radius:6px;white-space:nowrap;flex-shrink:0}
       .as-tag.live{color:#3a6e5b;background:rgba(77,128,110,.11)}
+      body[arco-theme="dark"] .as-tag.live,[data-theme="dark"] .as-tag.live{color:#5fc29b;background:rgba(95,194,155,.15)}
       .as-tag.warn{color:#a16207;background:rgba(194,132,44,.12)}
       .as-tag.err{color:#c84b4b;background:rgba(200,75,75,.11)}
       .as-seg{display:inline-flex;background:var(--color-fill-2,#eef0f4);border-radius:9px;padding:3px;gap:2px;flex-wrap:wrap}
@@ -139,14 +141,22 @@ function initMissionControlPreload(host) {
       @media (max-width:820px){.as-wb-grid{grid-template-columns:1fr}.as-head-wrap{padding:18px 16px 0}.as-scroll{padding:16px}}
       .as-col{display:flex;flex-direction:column;gap:8px}
       .as-textarea{width:100%;height:196px;padding:12px 14px;border-radius:10px;border:1px solid var(--color-border-2,#dfe3e8);background:var(--bg-1,#f9fafb);color:var(--color-text-1,#1d2129);font-family:inherit;font-size:13.5px;line-height:1.6;resize:vertical;box-sizing:border-box}
-      .as-output{min-height:196px;max-height:320px;overflow-y:auto;padding:12px 14px;border-radius:10px;border:1px solid var(--color-border-2,#eaecf0);background:var(--bg-1,#f9fafb);font-size:13px;line-height:1.68;color:var(--color-text-1,#1d2129);white-space:pre-wrap;word-break:break-word;box-sizing:border-box}
+      .as-output{min-height:196px;max-height:320px;overflow-y:auto;padding:12px 14px;border-radius:10px;border:1px solid var(--color-border-2,#eaecf0);background:var(--bg-1,#f9fafb);font-size:13px;line-height:1.68;color:var(--color-text-1,#1d2129);word-break:break-word;box-sizing:border-box}
+      #as-out-text{white-space:pre-wrap}
       .as-out-head{display:flex;justify-content:space-between;font-size:11.5px;color:var(--text-secondary,var(--color-text-2,#5c6470));margin-bottom:6px;padding-bottom:6px;border-bottom:1px solid var(--color-border-2,#eaecf0)}
       .as-wb-foot{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:nowrap}
       .as-wb-foot .as-note{font-size:11.5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;min-width:0}
       .as-toolbar{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:14px;flex-wrap:wrap}
+      .as-ext-top{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:10px;flex-wrap:wrap}
+      .as-ext-top-r{display:flex;align-items:center;gap:12px;flex-wrap:wrap}
+      .as-ext-bar{display:flex;align-items:center;gap:10px;margin-bottom:12px}
+      .as-ext-bar .as-search{flex:1;min-width:0;display:flex}
+      .as-ext-bar .as-search input{width:100%;height:34px;border-radius:8px;box-sizing:border-box}
+      .as-ext-bar .as-select{flex:0 0 268px;width:268px;height:34px;border-radius:8px;box-sizing:border-box}
+      @media (max-width:720px){.as-ext-bar{flex-direction:column;align-items:stretch}.as-ext-bar .as-select{flex:1 1 auto;width:100%}}
       .as-search{position:relative;display:inline-flex;align-items:center}
       .as-search svg{position:absolute;inset-inline-start:10px;color:var(--color-text-3,#86909c);pointer-events:none}
-      .as-search input{width:240px;padding-inline-start:30px;border-radius:999px}
+      .as-search input{width:240px;padding-inline-start:30px;border-radius:8px}
       .as-sw{width:38px;height:21px;border-radius:99px;background:var(--color-border-3,#cbd5e1);border:0;position:relative;cursor:pointer;transition:background .16s ease;flex-shrink:0}
       .as-sw::after{content:"";width:17px;height:17px;border-radius:50%;background:#fff;position:absolute;top:2px;left:2px;transition:transform .16s ease;box-shadow:0 1px 2px rgba(0,0,0,.15)}
       .as-sw.on{background:#3f4a59}
@@ -154,6 +164,20 @@ function initMissionControlPreload(host) {
       .as-drawer{margin-top:10px;padding:15px 18px;border:1px solid rgba(15,23,42,.06);border-radius:12px;background:var(--color-bg-1,#fff);box-shadow:0 1px 2px rgba(15,23,42,.03);display:none;flex-direction:column;gap:10px}
       body[arco-theme="dark"] .as-drawer{background:var(--color-bg-2,#22242a);border-color:rgba(255,255,255,.08)}
       .as-drawer.open{display:flex}
+      .as-pill-row{display:flex;align-items:center;gap:6px;flex-wrap:wrap;margin-bottom:12px}
+      .as-pill{height:26px;padding:0 10px;border-radius:999px;border:1px solid var(--color-border-2,#dfe3e8);background:var(--bg-base,#fff);color:var(--color-text-2,#5c6470);font-size:12px;font-weight:500;cursor:pointer;display:inline-flex;align-items:center;gap:5px;transition:all .14s}
+      body[arco-theme="dark"] .as-pill{background:var(--bg-2,#262626);border-color:rgba(255,255,255,.1)}
+      .as-pill.active{background:#3f4a59;border-color:#3f4a59;color:#fff}
+      body[arco-theme="dark"] .as-pill.active{background:#e5e7eb;border-color:#e5e7eb;color:#111827}
+      .as-chk-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(210px,1fr));gap:8px}
+      .as-chk-item{display:flex;align-items:flex-start;gap:8px;padding:8px 10px;border-radius:8px;border:1px solid var(--color-border-2,#e5e7eb);background:var(--bg-1,#f9fafb);cursor:pointer;font-size:12px}
+      body[arco-theme="dark"] .as-chk-item{background:rgba(255,255,255,.03);border-color:rgba(255,255,255,.08)}
+      .as-chk-item input{margin-top:2px;flex-shrink:0}
+      .as-chk-meta{min-width:0;display:flex;flex-direction:column;gap:2px}
+      .as-chk-path{font-size:11px;color:var(--text-secondary,#64748b);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+      .as-pager{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-top:14px;padding-top:12px;border-top:1px solid var(--color-border-2,#eaecf0);flex-wrap:wrap}
+      .as-pager-btns{display:flex;align-items:center;gap:6px;flex-wrap:wrap}
+      .as-pager-info{font-size:12px;color:var(--text-secondary,#5c6470);font-variant-numeric:tabular-nums}
       .as-form-row{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
       .as-form-row input,.as-form-row select{flex:1;min-width:130px}
       .as-empty{padding:28px 16px;text-align:center;color:var(--text-secondary,var(--color-text-2,#5c6470));font-size:13px;background:var(--bg-base,#fff);border-radius:12px;border:1px solid rgba(15,23,42,.04)}
@@ -195,6 +219,7 @@ function initMissionControlPreload(host) {
 
   function rebuildHostShell() {
     if (!hostPage) hostPage = document.createElement("div");
+    shellLang = currentLang;
     hostPage.id = "as-host-page";
     hostPage.dir = isRtlLang(currentLang) ? "rtl" : "ltr";
     const subText = currentLang === "zh-TW"
@@ -251,7 +276,7 @@ function initMissionControlPreload(host) {
     if (!main) return;
     if (prevMainPos === null) { prevMainPos = main.style.position; hostMainRef = main; }
     if (getComputedStyle(main).position === "static") main.style.position = "relative";
-    if (!hostPage) rebuildHostShell();
+    if (!hostPage || shellLang !== currentLang) rebuildHostShell();
     if (hostPage.parentElement !== main) main.appendChild(hostPage);
     isOpen = true;
     document.body.classList.add("as-suite-open");
@@ -680,112 +705,416 @@ function initMissionControlPreload(host) {
     requestAnimationFrame(syncHeaderGutter);
   }
 
-  // ---- TAB 3: Multilingual Extension Hub (with Rate-Limit Banner + Safe SKILL.md Importer) ----
+  // ---- TAB 3: Multi-Agent & Global Skill Hub (Official Skills + AionHub + GitHub URL + Multi-Target Sync) ----
+  async function ensureScopesLoaded() {
+    if (!extScopes.length) {
+      const r = await invoke("skill-scopes").catch(() => null);
+      if (r?.ok && Array.isArray(r.scopes)) extScopes = r.scopes;
+    }
+    return extScopes;
+  }
+
+  function openSkillTargetDrawer(pane, { title, confirmText, preselectIds = ["aionui-user"], excludeScopeId = "", onConfirm }) {
+    const box = pane.querySelector("#as-target-box");
+    if (!box) return;
+    const writable = extScopes.filter(s => !s.readonly && s.id !== excludeScopeId);
+    const ordered = [...writable.filter(s => s.detected), ...writable.filter(s => !s.detected)];
+    box.classList.add("open");
+    box.innerHTML = `
+      <div class="as-sec-head" style="margin-bottom:0">
+        <span class="as-sec-title">${esc(title)}</span>
+      </div>
+      <div class="as-chk-grid">
+        ${ordered.map(s => `
+          <label class="as-chk-item">
+            <input type="checkbox" class="as-tgt-chk" value="${esc(s.id)}" ${preselectIds.includes(s.id) ? "checked" : ""}>
+            <span class="as-chk-meta">
+              <span style="font-weight:600">${esc(s.label)}${s.exists ? "" : " (auto-create)"}</span>
+              <span class="as-chk-path" title="${esc(s.dir)}">${esc(s.dir)}</span>
+            </span>
+          </label>
+        `).join("")}
+      </div>
+      <div style="display:flex;justify-content:flex-end;gap:8px">
+        <button id="as-tgt-cancel" class="as-btn sm ghost">${esc(t("collapseBtn"))}</button>
+        <button id="as-tgt-go" class="as-btn sm dark">${esc(confirmText)}</button>
+      </div>
+    `;
+    const closeBox = () => box.classList.remove("open");
+    box.querySelector("#as-tgt-close")?.addEventListener("click", closeBox);
+    box.querySelector("#as-tgt-cancel")?.addEventListener("click", closeBox);
+    box.querySelector("#as-tgt-go")?.addEventListener("click", async e => {
+      const ids = Array.from(box.querySelectorAll(".as-tgt-chk:checked")).map(x => x.value);
+      if (!ids.length) { showToast("Select at least one target scope"); return; }
+      const btn = e.currentTarget;
+      btn.disabled = true;
+      await onConfirm(ids);
+      btn.disabled = false;
+      closeBox();
+    });
+  }
+
   async function loadAndRenderExt(force = false) {
     const pane = hostPage?.querySelector("#as-pane-ext");
     if (!pane) return;
     const langChanged = extLastLang !== currentLang;
-    if (!pane.querySelector("#as-ext-body")) {
+    if (!pane.querySelector("#as-ext-body") || langChanged) {
+      extLastLang = currentLang;
       pane.innerHTML = `
-        <div class="as-toolbar">
+        <div class="as-ext-top">
           <div class="as-seg" id="as-ext-mode">
             <button class="as-seg-btn active" data-em="online">${esc(t("extOnline"))}</button>
             <button class="as-seg-btn" data-em="installed">${esc(t("extInstalled"))}</button>
           </div>
-          <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap">
-            <div class="as-search">${SVG.search}<input id="as-ext-q" class="as-input" placeholder="${esc(t("extSearchPh"))}"></div>
-            <select id="as-ext-src" class="as-select"><option value="all">${esc(t("extSourceAll"))}</option><option value="aionhub">${esc(t("extSourceHub"))}</option><option value="github">${esc(t("extSourceGh"))}</option></select>
-            <label style="display:inline-flex;align-items:center;gap:7px;font-size:12.5px;cursor:pointer"><span>${esc(t("extTranslateLabel"))}</span><button id="as-tr-sw" class="as-sw ${suiteCfg.autoTranslate ? "on" : ""}" type="button"></button></label>
+          <div class="as-ext-top-r">
+            <button id="as-ext-url-toggle" class="as-btn">${esc(t("extUrlImportBtn"))}</button>
+            <label style="display:inline-flex;align-items:center;gap:8px;height:32px;font-size:12.5px;color:var(--color-text-2,#5c6470);cursor:pointer;white-space:nowrap"><span>${esc(t("extTranslateLabel"))}</span><button id="as-tr-sw" class="as-sw ${suiteCfg.autoTranslate ? "on" : ""}" type="button"></button></label>
           </div>
         </div>
+        <div class="as-ext-bar">
+          <div class="as-search">${SVG.search}<input id="as-ext-q" class="as-input" placeholder="${esc(t("extSearchPh"))}"></div>
+          <select id="as-ext-src" class="as-select">
+            <option value="all">${esc(t("extSourceAll"))}</option>
+            <option value="official-skills">${esc(t("extSourceOfficial"))}</option>
+            <option value="community-packs">${esc(t("extSourcePacks"))}</option>
+            <option value="aionhub">${esc(t("extSourceHub"))}</option>
+            <option value="github">${esc(t("extSourceGh"))}</option>
+          </select>
+        </div>
+        <div id="as-url-box" class="as-drawer" style="margin-top:0;margin-bottom:12px">
+          <div class="as-form-row">
+            <input id="as-url-in" class="as-input" placeholder="${esc(t("extUrlPh"))}">
+            <button id="as-url-scan" class="as-btn sm dark" style="flex:0 0 auto">${esc(t("extScanBtn"))}</button>
+          </div>
+          <div id="as-url-status" class="as-note"></div>
+        </div>
+        <div id="as-custom-dir-box" class="as-drawer" style="margin-top:0;margin-bottom:12px">
+          <div class="as-form-row">
+            <input id="as-cdir-path" class="as-input" placeholder="${esc(t("extCustomDirPh"))}">
+            <input id="as-cdir-label" class="as-input" style="flex:0 0 160px" placeholder="${esc(t("extCustomLabelPh"))}">
+            <button id="as-cdir-add" class="as-btn sm dark" style="flex:0 0 auto">${esc(t("extAddDirBtn"))}</button>
+          </div>
+          <div id="as-cdir-list" style="display:flex;gap:6px;flex-wrap:wrap"></div>
+        </div>
         <div id="as-tr-limit-banner"></div>
-        <div id="as-readme-box" class="as-drawer"></div>
+        <div id="as-target-box" class="as-drawer" style="margin-top:0;margin-bottom:12px"></div>
+        <div id="as-readme-box" class="as-drawer" style="margin-top:0;margin-bottom:12px"></div>
+        <div id="as-scope-bar"></div>
         <div id="as-ext-body" class="as-list"></div>
+        <div id="as-ext-pager"></div>
       `;
-      pane.querySelectorAll("#as-ext-mode .as-seg-btn").forEach(b => b.addEventListener("click", () => { extMode = b.dataset.em; pane.querySelectorAll("#as-ext-mode .as-seg-btn").forEach(x => x.classList.toggle("active", x === b)); loadAndRenderExt(false); }));
-      pane.querySelector("#as-ext-q").addEventListener("keydown", e => { if (e.key === "Enter") loadAndRenderExt(true); });
-      pane.querySelector("#as-ext-src").addEventListener("change", e => { extSource = e.target.value; loadAndRenderExt(true); });
+      pane.querySelectorAll("#as-ext-mode .as-seg-btn").forEach(b => b.addEventListener("click", () => {
+        extMode = b.dataset.em;
+        extPage = 1;
+        pane.querySelectorAll("#as-ext-mode .as-seg-btn").forEach(x => x.classList.toggle("active", x === b));
+        pane.querySelector("#as-target-box")?.classList.remove("open");
+        loadAndRenderExt(false);
+      }));
+      pane.querySelector("#as-ext-q").addEventListener("keydown", e => { if (e.key === "Enter") { extPage = 1; loadAndRenderExt(true); } });
+      pane.querySelector("#as-ext-src").addEventListener("change", e => { extSource = e.target.value; extPage = 1; loadAndRenderExt(true); });
+      pane.querySelector("#as-ext-url-toggle").addEventListener("click", () => {
+        pane.querySelector("#as-url-box")?.classList.toggle("open");
+      });
+      pane.querySelector("#as-url-scan").addEventListener("click", async () => {
+        const raw = pane.querySelector("#as-url-in").value.trim();
+        const stEl = pane.querySelector("#as-url-status");
+        if (!raw) return;
+        stEl.textContent = t("extScanning");
+        const r = await invoke("inspect-github-skills", raw);
+        if (!r?.ok) { stEl.textContent = r?.error || "Scan failed"; return; }
+        stEl.textContent = `Found ${r.items.length} SKILL.md in ${r.repoFullName} (${r.branch})`;
+        extMode = "online";
+        pane.querySelectorAll("#as-ext-mode .as-seg-btn").forEach(x => x.classList.toggle("active", x.dataset.em === "online"));
+        extOnlineItems = r.items;
+        renderExtList(pane);
+      });
+      pane.querySelector("#as-cdir-add").addEventListener("click", async () => {
+        const pVal = pane.querySelector("#as-cdir-path").value.trim();
+        const lVal = pane.querySelector("#as-cdir-label").value.trim();
+        if (!pVal) return;
+        const cur = Array.isArray(suiteCfg.customSkillDirs) ? [...suiteCfg.customSkillDirs] : [];
+        cur.push(lVal ? { label: lVal, path: pVal } : pVal);
+        const r = await invoke("config-save", { customSkillDirs: cur });
+        if (r?.ok) {
+          suiteCfg = r.config;
+          pane.querySelector("#as-cdir-path").value = "";
+          pane.querySelector("#as-cdir-label").value = "";
+          showToast(t("toastUpdatedCfg"));
+          loadAndRenderExt(true);
+        }
+      });
       pane.querySelector("#as-tr-sw").addEventListener("click", async e => {
         const next = !suiteCfg.autoTranslate;
         e.currentTarget.classList.toggle("on", next);
         const r = await invoke("config-save", { autoTranslate: next });
         if (r?.ok) suiteCfg = r.config;
-        if (next && extOnlineItems.length) {
-          const tr = await invoke("translate", extOnlineItems.map(i => i.description || ""), currentLang);
-          extRateLimited = Boolean(tr?.rateLimited);
-          if (tr?.ok) extOnlineItems.forEach((it, idx) => { it.descriptionTr = tr.translations[idx] || it.description; });
-        }
         renderExtList(pane);
+        if (next) void translateCurrentPage(pane);
       });
     }
     pane.querySelector("#as-ext-body").innerHTML = `<div class="as-empty">${esc(t("extSearching"))}</div>`;
     if (extMode === "installed") {
-      extInstalledItems = (await invoke("ext-installed"))?.items || [];
+      const res = await invoke("ext-installed");
+      extInstalledItems = res?.items || [];
+      if (Array.isArray(res?.scopes)) extScopes = res.scopes;
       renderExtList(pane);
       return;
     }
+    await ensureScopesLoaded();
     if (force || !extOnlineItems.length || langChanged) {
+      if (langChanged) {
+        extOnlineItems.forEach(it => { delete it.descriptionTr; });
+      }
       extLastLang = currentLang;
       if (force || !extOnlineItems.length) {
-        extOnlineItems = (await invoke("ext-online", { query: pane.querySelector("#as-ext-q")?.value || "", category: extCat, source: extSource }))?.items || [];
-      }
-      if (suiteCfg.autoTranslate && extOnlineItems.length) {
-        const tr = await invoke("translate", extOnlineItems.map(i => i.description || ""), currentLang);
-        extRateLimited = Boolean(tr?.rateLimited);
-        if (tr?.ok) extOnlineItems.forEach((it, idx) => { it.descriptionTr = tr.translations[idx] || it.description; });
+        const res = await invoke("ext-online", { query: pane.querySelector("#as-ext-q")?.value || "", category: extCat, source: extSource });
+        extOnlineItems = res?.items || [];
+        extGhRateLimited = Boolean(res?.githubRateLimited);
+        extPage = 1;
       }
     }
     renderExtList(pane);
+    if (suiteCfg.autoTranslate && extOnlineItems.length) void translateCurrentPage(pane);
+  }
+
+  async function translateCurrentPage(pane) {
+    if (!suiteCfg.autoTranslate || extMode !== "online") return;
+    const visible = extFuncFilter === "all"
+      ? extOnlineItems
+      : extOnlineItems.filter(x => (x.funcCat || "dev") === extFuncFilter);
+    const totalPages = Math.max(1, Math.ceil(visible.length / EXT_PAGE_SIZE));
+    const safePage = Math.min(Math.max(1, extPage), totalPages);
+    const slice = visible.slice((safePage - 1) * EXT_PAGE_SIZE, safePage * EXT_PAGE_SIZE);
+    const need = slice.filter(it => it.description && !it.descriptionTr);
+    if (!need.length) return;
+    const tr = await invoke("translate", need.map(i => i.description), currentLang);
+    extRateLimited = Boolean(tr?.rateLimited);
+    if (tr?.ok) {
+      need.forEach((it, idx) => { it.descriptionTr = tr.translations[idx] || it.description; });
+      renderExtList(pane);
+    }
+  }
+
+  function renderPagerBar(pane, totalCount, page, onPageChange) {
+    const pager = pane.querySelector("#as-ext-pager");
+    if (!pager) return;
+    const totalPages = Math.max(1, Math.ceil(totalCount / EXT_PAGE_SIZE));
+    if (totalCount <= EXT_PAGE_SIZE) { pager.innerHTML = ""; return; }
+    const start = (page - 1) * EXT_PAGE_SIZE + 1;
+    const end = Math.min(totalCount, page * EXT_PAGE_SIZE);
+    const nums = [];
+    const add = n => { if (n >= 1 && n <= totalPages && !nums.includes(n)) nums.push(n); };
+    add(1); add(page - 1); add(page); add(page + 1); add(totalPages);
+    nums.sort((a, b) => a - b);
+    let btnHtml = `<button class="as-btn sm" data-pg="${page - 1}" ${page <= 1 ? "disabled" : ""}>${esc(t("pagePrev"))}</button>`;
+    let prevN = 0;
+    for (const n of nums) {
+      if (prevN && n - prevN > 1) btnHtml += `<span class="as-note" style="padding:0 2px">…</span>`;
+      btnHtml += `<button class="as-btn sm ${n === page ? "dark" : ""}" data-pg="${n}">${n}</button>`;
+      prevN = n;
+    }
+    btnHtml += `<button class="as-btn sm" data-pg="${page + 1}" ${page >= totalPages ? "disabled" : ""}>${esc(t("pageNext"))}</button>`;
+    pager.innerHTML = `
+      <div class="as-pager">
+        <span class="as-pager-info">${start}–${end} / ${totalCount} · ${page} / ${totalPages}</span>
+        <div class="as-pager-btns">${btnHtml}</div>
+      </div>
+    `;
+    pager.querySelectorAll("[data-pg]").forEach(b => b.addEventListener("click", () => {
+      const next = Number(b.dataset.pg);
+      if (next >= 1 && next <= totalPages && next !== page) onPageChange(next);
+    }));
   }
 
   function renderExtList(pane) {
     const banner = pane.querySelector("#as-tr-limit-banner");
     if (banner) {
-      banner.innerHTML = extRateLimited
-        ? `<div class="as-banner">Free web translation quota temporarily rate-limited for this IP. You can switch to the Workbench tab to translate with your local Ollama or AionUI API.</div>`
-        : "";
+      const msgs = [];
+      if (extGhRateLimited) msgs.push("GitHub unauthenticated API rate limit reached (60 req/hr). Wait a few minutes or click Refresh later.");
+      if (extRateLimited) msgs.push("Free web translation quota temporarily rate-limited for this IP. You can switch to the Workbench tab to translate with your local Ollama or AionUI API.");
+      banner.innerHTML = msgs.map(m => `<div class="as-banner">${esc(m)}</div>`).join("");
     }
+    const scopeBar = pane.querySelector("#as-scope-bar");
+    const srcSel = pane.querySelector("#as-ext-src");
+    if (srcSel) srcSel.style.display = extMode === "installed" ? "none" : "";
     const body = pane.querySelector("#as-ext-body");
     if (!body) return;
     if (extMode === "installed") {
-      body.innerHTML = !extInstalledItems.length ? `<div class="as-empty">${esc(t("extNoInstalled"))}</div>` : extInstalledItems.map(it => `
-        <div class="as-row"><div class="as-row-main"><div class="as-row-title">${esc(it.name)} <span class="as-tag">${esc(it.source)}</span></div><div class="as-row-sub">${esc(it.description || t("noDesc"))}</div><div class="as-row-en">${esc(it.path)}</div></div><div class="as-row-act"><button class="as-btn sm" data-open-path="${esc(it.path)}">${esc(t("openDirBtn"))}</button></div></div>
+      const qLow = (pane.querySelector("#as-ext-q")?.value || "").trim().toLowerCase();
+      const visibleScopes = extScopes.filter(s => s.count > 0 || s.exists || s.isCustom);
+      if (scopeBar) {
+        scopeBar.innerHTML = `
+          <div class="as-pill-row">
+            <button class="as-pill ${extScopeFilter === "all" ? "active" : ""}" data-sf="all">${esc(t("extScopeAll"))} (${extInstalledItems.length})</button>
+            ${visibleScopes.map(s => `<button class="as-pill ${extScopeFilter === s.id ? "active" : ""}" data-sf="${esc(s.id)}">${esc(s.label)} (${s.count || 0})</button>`).join("")}
+            <button id="as-cdir-toggle" class="as-pill" style="margin-inline-start:auto">${esc(t("extCustomDirBtn"))}</button>
+          </div>
+        `;
+        scopeBar.querySelectorAll("[data-sf]").forEach(b => b.addEventListener("click", () => { extScopeFilter = b.dataset.sf; extPage = 1; renderExtList(pane); }));
+        scopeBar.querySelector("#as-cdir-toggle")?.addEventListener("click", () => {
+          const box = pane.querySelector("#as-custom-dir-box");
+          box?.classList.toggle("open");
+          const cList = box?.querySelector("#as-cdir-list");
+          if (cList) {
+            const dirs = Array.isArray(suiteCfg.customSkillDirs) ? suiteCfg.customSkillDirs : [];
+            cList.innerHTML = dirs.map((d, idx) => {
+              const txt = typeof d === "string" ? d : `${d.label ? d.label + ": " : ""}${d.path}`;
+              return `<span class="as-tag">${esc(txt)} <button type="button" data-rm-cdir="${idx}" style="border:0;background:transparent;cursor:pointer;color:inherit;padding:0 2px">×</button></span>`;
+            }).join("");
+            cList.querySelectorAll("[data-rm-cdir]").forEach(rmBtn => rmBtn.addEventListener("click", async () => {
+              const next = (suiteCfg.customSkillDirs || []).filter((_, i) => i !== Number(rmBtn.dataset.rmCdir));
+              const r = await invoke("config-save", { customSkillDirs: next });
+              if (r?.ok) { suiteCfg = r.config; loadAndRenderExt(true); }
+            }));
+          }
+        });
+      }
+      const filtered = extInstalledItems.filter(it => {
+        if (extScopeFilter !== "all" && it.scopeId !== extScopeFilter) return false;
+        if (qLow && !`${it.name} ${it.slug} ${it.source} ${it.description}`.toLowerCase().includes(qLow)) return false;
+        return true;
+      });
+      const totalInstPages = Math.max(1, Math.ceil(filtered.length / EXT_PAGE_SIZE));
+      if (extPage > totalInstPages) extPage = totalInstPages;
+      const instSlice = filtered.slice((extPage - 1) * EXT_PAGE_SIZE, extPage * EXT_PAGE_SIZE);
+      body.innerHTML = !instSlice.length ? `<div class="as-empty">${esc(t("extNoInstalled"))}</div>` : instSlice.map(it => `
+        <div class="as-row">
+          <div class="as-row-main">
+            <div class="as-row-title"><span class="as-row-title-txt">${esc(it.name)}</span> <span class="as-tag ${it.scopeGroup === "global" ? "live" : ""}">${esc(it.source)}</span></div>
+            <div class="as-row-sub">${esc(it.description || t("noDesc"))}</div>
+            <div class="as-row-en">${esc(it.path)}</div>
+          </div>
+          <div class="as-row-act">
+            ${it.skillFile ? `<button class="as-btn sm" data-sync-skill="${esc(it.skillFile)}" data-sync-scope="${esc(it.scopeId || "")}" data-sync-name="${esc(it.name)}">${esc(t("extSyncBtn"))}</button>` : ""}
+            <button class="as-btn sm" data-open-path="${esc(it.path)}">${esc(t("openDirBtn"))}</button>
+            ${!it.readonly && it.scopeId && it.scopeId !== "aionhub" ? `<button class="as-btn sm danger" data-rm-skill="${esc(it.path)}" data-rm-scope="${esc(it.scopeId)}">${esc(t("deleteBtn"))}</button>` : ""}
+          </div>
+        </div>
       `).join("");
       body.querySelectorAll("[data-open-path]").forEach(b => b.addEventListener("click", () => invoke("open-path", b.dataset.openPath)));
+      body.querySelectorAll("[data-sync-skill]").forEach(b => b.addEventListener("click", () => {
+        openSkillTargetDrawer(pane, {
+          title: `${t("extSyncTitle")} · ${b.dataset.syncName}`,
+          confirmText: t("extSyncConfirm"),
+          preselectIds: b.dataset.syncScope === "aionui-user" ? ["global-agents"] : ["aionui-user"],
+          excludeScopeId: b.dataset.syncScope,
+          onConfirm: async ids => {
+            const r = await invoke("sync-skill", b.dataset.syncSkill, ids);
+            showToast(r?.ok ? `Synced "${r.skillName}" to ${r.synced.map(x => x.label).join(", ")}` : (r?.error || "Sync failed"));
+            if (r?.ok) loadAndRenderExt(true);
+          },
+        });
+      }));
+      body.querySelectorAll("[data-rm-skill]").forEach(b => b.addEventListener("click", async () => {
+        if (!b.classList.contains("arm")) {
+          b.classList.add("arm");
+          b.textContent = t("confirmDeleteBtn");
+          setTimeout(() => { if (b.isConnected) { b.classList.remove("arm"); b.textContent = t("deleteBtn"); } }, 3500);
+          return;
+        }
+        const r = await invoke("remove-skill", b.dataset.rmSkill, b.dataset.rmScope);
+        showToast(r?.ok ? (r.viaTrash ? "Moved skill to Recycle Bin" : "Skill removed") : (r?.error || "Remove failed"));
+        if (r?.ok) loadAndRenderExt(true);
+      }));
+      renderPagerBar(pane, filtered.length, extPage, nextPg => {
+        extPage = nextPg;
+        renderExtList(pane);
+        hostPage?.querySelector(".as-scroll")?.scrollTo({ top: 0, behavior: "smooth" });
+      });
+      requestAnimationFrame(syncHeaderGutter);
       return;
     }
-    body.innerHTML = !extOnlineItems.length ? `<div class="as-empty">${esc(t("extNoResults"))}</div>` : extOnlineItems.map(it => {
+    pane.querySelector("#as-custom-dir-box")?.classList.remove("open");
+    const FUNC_CATS = [
+      ["all", t("catAll")],
+      ["dev", t("funcDev")],
+      ["design", t("funcDesign")],
+      ["cloud", t("funcCloud")],
+      ["automation", t("funcAuto")],
+      ["docs", t("funcDocs")],
+    ];
+    if (scopeBar) {
+      scopeBar.innerHTML = `
+        <div class="as-pill-row">
+          ${FUNC_CATS.map(([cid, label]) => {
+            const cnt = cid === "all" ? extOnlineItems.length : extOnlineItems.filter(x => (x.funcCat || "dev") === cid).length;
+            return `<button class="as-pill ${extFuncFilter === cid ? "active" : ""}" data-fc="${cid}">${esc(label)} (${cnt})</button>`;
+          }).join("")}
+        </div>
+      `;
+      scopeBar.querySelectorAll("[data-fc]").forEach(b => b.addEventListener("click", () => {
+        extFuncFilter = b.dataset.fc;
+        extPage = 1;
+        renderExtList(pane);
+        if (suiteCfg.autoTranslate) void translateCurrentPage(pane);
+      }));
+    }
+    const visibleOnline = extFuncFilter === "all"
+      ? extOnlineItems
+      : extOnlineItems.filter(x => (x.funcCat || "dev") === extFuncFilter);
+    const totalOnPages = Math.max(1, Math.ceil(visibleOnline.length / EXT_PAGE_SIZE));
+    if (extPage > totalOnPages) extPage = totalOnPages;
+    const onlineSlice = visibleOnline.slice((extPage - 1) * EXT_PAGE_SIZE, extPage * EXT_PAGE_SIZE);
+    const funcLabelMap = { dev: t("funcDev"), design: t("funcDesign"), cloud: t("funcCloud"), automation: t("funcAuto"), docs: t("funcDocs") };
+    body.innerHTML = !onlineSlice.length ? `<div class="as-empty">${esc(t("extNoResults"))}</div>` : onlineSlice.map(it => {
+      const idx = extOnlineItems.indexOf(it);
       const hasDiff = it.descriptionTr && it.descriptionTr !== it.description;
       const desc = (suiteCfg.autoTranslate && !extShowOrig.has(it.id) && hasDiff ? it.descriptionTr : it.description) || t("noDesc");
+      const fLabel = funcLabelMap[it.funcCat || "dev"] || "";
       return `<div class="as-row">
         <div class="as-row-main">
-          <div class="as-row-title">${esc(it.name)} <span class="as-tag">${esc(it.source)}</span>${it.verified ? ` <span class="as-tag live">${esc(t("verifiedTag"))}</span>` : ""}</div>
+          <div class="as-row-title"><span class="as-row-title-txt">${esc(it.name)}</span> <span class="as-tag">${esc(it.source)}</span>${fLabel ? ` <span class="as-tag">${esc(fLabel)}</span>` : ""}${it.verified ? ` <span class="as-tag live">${esc(t("verifiedTag"))}</span>` : ""}</div>
           <div class="as-row-sub">${esc(desc)}</div>
           <div class="as-row-en">${esc(it.slug)}${it.stars != null ? ` · ${it.stars.toLocaleString()} stars` : ""}</div>
         </div>
         <div class="as-row-act">
           ${hasDiff ? `<button class="as-btn sm ghost" data-toggle-orig="${esc(it.id)}">${extShowOrig.has(it.id) ? esc(t("showTransBtn")) : esc(t("showOrigBtn"))}</button>` : ""}
-          ${it.repoFullName ? `<button class="as-btn sm" data-readme="${esc(it.repoFullName)}">${esc(t("viewReadmeBtn"))}</button><button class="as-btn sm" data-imp-skill="${esc(it.repoFullName)}">Import SKILL.md</button>` : ""}
+          ${it.repoFullName ? `<button class="as-btn sm" data-readme-idx="${idx}">${esc(t("viewReadmeBtn"))}</button><button class="as-btn sm dark" data-imp-idx="${idx}">${esc(t("extInstallSkillBtn"))}</button>` : ""}
           <button class="as-btn sm" data-ext-url="${esc(it.url)}">${esc(t("openPageBtn"))}</button>
         </div>
       </div>`;
     }).join("");
     body.querySelectorAll("[data-toggle-orig]").forEach(b => b.addEventListener("click", () => { const id = b.dataset.toggleOrig; extShowOrig.has(id) ? extShowOrig.delete(id) : extShowOrig.add(id); renderExtList(pane); }));
     body.querySelectorAll("[data-ext-url]").forEach(b => b.addEventListener("click", () => invoke("open-external", b.dataset.extUrl)));
-    body.querySelectorAll("[data-imp-skill]").forEach(b => b.addEventListener("click", async () => {
-      const r = await invoke("import-skill", b.dataset.impSkill);
-      showToast(r?.ok ? `Imported ${r.file} -> ${r.path}` : (r?.error || "Import failed"));
+    body.querySelectorAll("[data-imp-idx]").forEach(b => b.addEventListener("click", async () => {
+      const item = extOnlineItems[Number(b.dataset.impIdx)];
+      if (!item) return;
+      await ensureScopesLoaded();
+      openSkillTargetDrawer(pane, {
+        title: `${t("extTargetTitle")} · ${item.name}`,
+        confirmText: t("extInstallConfirm"),
+        preselectIds: ["aionui-user"],
+        onConfirm: async ids => {
+          const r = await invoke("import-skill", {
+            repoFullName: item.repoFullName,
+            branch: item.branch,
+            skillPath: item.skillPath || "",
+            skillName: item.skillName || item.name,
+            targetScopes: ids,
+          });
+          showToast(r?.ok ? `Installed "${r.skillName}" -> ${r.installed.map(x => x.label).join(", ")}` : (r?.error || "Import failed"));
+        },
+      });
     }));
-    body.querySelectorAll("[data-readme]").forEach(b => b.addEventListener("click", async () => {
+    body.querySelectorAll("[data-readme-idx]").forEach(b => b.addEventListener("click", async () => {
+      const item = extOnlineItems[Number(b.dataset.readmeIdx)];
+      if (!item) return;
       const box = pane.querySelector("#as-readme-box");
       box.classList.add("open");
       box.innerHTML = `<div class="as-note">${esc(t("loadingReadme"))}</div>`;
-      const r = await invoke("readme", b.dataset.readme, suiteCfg.autoTranslate, currentLang);
+      const r = await invoke("readme", item.repoFullName, suiteCfg.autoTranslate, currentLang, { branch: item.branch, skillPath: item.skillPath });
       box.innerHTML = r?.ok
-        ? `<div class="as-sec-head" style="margin-bottom:4px"><span class="as-sec-title">${esc(b.dataset.readme)} · ${esc(t("readmePreview"))}</span><button id="as-rm-close" class="as-btn sm ghost">${esc(t("collapseBtn"))}</button></div><div style="font-size:12.5px;line-height:1.65;max-height:220px;overflow-y:auto;white-space:pre-wrap">${esc(r.translated)}</div>`
+        ? `<div class="as-sec-head" style="margin-bottom:4px"><span class="as-sec-title">${esc(item.slug)} · ${esc(r.file || t("readmePreview"))}</span><button id="as-rm-close" class="as-btn sm ghost">${esc(t("collapseBtn"))}</button></div><div style="font-size:12.5px;line-height:1.65;max-height:240px;overflow-y:auto;white-space:pre-wrap">${esc(r.translated)}</div>`
         : `<div class="as-note">${esc(t("readFail"))}: ${esc(r?.error || "")}</div>`;
       box.querySelector("#as-rm-close")?.addEventListener("click", () => box.classList.remove("open"));
     }));
+    renderPagerBar(pane, visibleOnline.length, extPage, nextPg => {
+      extPage = nextPg;
+      renderExtList(pane);
+      hostPage?.querySelector(".as-scroll")?.scrollTo({ top: 0, behavior: "smooth" });
+      if (suiteCfg.autoTranslate) void translateCurrentPage(pane);
+    });
+    requestAnimationFrame(syncHeaderGutter);
   }
 
   // ---- TAB 4: Unified Plugin Settings + All-Provider Update Center + Safe Delete Cards ----
@@ -1016,6 +1345,10 @@ function initMissionControlPreload(host) {
     if (nextLang !== currentLang) {
       currentLang = nextLang;
       if (navBtn?.querySelector(".as-nav-label")) navBtn.querySelector(".as-nav-label").textContent = t("navTitle");
+      if (hostPage && shellLang !== currentLang) {
+        rebuildHostShell();
+        if (isOpen) switchTab(activeTab);
+      }
     }
     const onSettings = /(^|#|\/)settings(\/|$)/i.test((location.pathname || "") + (location.hash || ""));
     const sider = document.querySelector(".layout-sider, aside");

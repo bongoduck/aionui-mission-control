@@ -25,7 +25,11 @@
 
 <br>
 
-<img src="assets/preview.svg" alt="AionUI Mission Control" width="900">
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="assets/overview-dark.png">
+  <source media="(prefers-color-scheme: light)" srcset="assets/overview-light.png">
+  <img src="assets/overview-light.png" alt="AionUI Mission Control" width="900">
+</picture>
 
 </div>
 
@@ -47,7 +51,12 @@
 | **활성 대화 및 작업 보드** | 최근 대화 상태, 워크스페이스 열기, 원클릭 이동 및 포터블 JSON 작업/프로젝트 추적기(`customTasksPath` / `AIONUI_TASKS_FILE`). |
 | **원클릭 버전·업데이트 센터** | AionUI, Ollama 및 `agent_metadata` CLI 에이전트 최신 버전을 확인하고 실시간 진행 바와 함께 자동 업데이트(`npm`, `agy update`, `winget`/`brew`). |
 | **플러그인 및 안전 삭제 UI** | 플러그인 토글, `boolean`/`select`/`number` 설정 인라인 편집(안전 삭제 `trash`/`quarantine` 모드·보관 일수 포함) 및 격리 기록 복원/삭제. |
-| **다국어 확장 허브** | `iOfficeAI/AionHub` 및 GitHub 확장/MCP/스킬 검색·자동 번역과 순수 마크다운 `SKILL.md` 안전 가져오기. |
+| **멀티 에이전트 Skill 허브** | `iOfficeAI/AionHub`, **73+ 공식 스킬**(`anthropics/skills`, `openai/skills`, `vercel-labs/agent-skills`), GitHub URL 스캔을 지원하며 순수 `SKILL.md`를 **AionUI**, **전역(`~/.agents/skills`)**, **Antigravity**, **Codex**, **Claude Code**, **Gemini CLI**, **Cursor** 및 사용자 폴더로 일괄 설치·동기화. |
+
+| Light Mode | Dark Mode |
+|---|---|
+| <img src="assets/skill-hub-light.png" alt="Skill Hub Light" width="440"> | <img src="assets/skill-hub-dark.png" alt="Skill Hub Dark" width="440"> |
+| <img src="assets/overview-light.png" alt="Overview Light" width="440"> | <img src="assets/overview-dark.png" alt="Overview Dark" width="440"> |
 
 > [!IMPORTANT]
 > **보안 및 개인정보 보호**: API 키는 Electron 메인 프로세스에만 머무르며 모든 IPC는 `senderFrame`을 검증합니다. 확장 허브는 순수 마크다운 `SKILL.md`만 가져옵니다.

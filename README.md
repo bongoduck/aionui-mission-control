@@ -33,7 +33,11 @@
 
 <br>
 
-<img src="docs/assets/preview.svg" alt="AionUI Mission Control Preview" width="900">
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/assets/overview-dark.png">
+  <source media="(prefers-color-scheme: light)" srcset="docs/assets/overview-light.png">
+  <img src="docs/assets/overview-light.png" alt="AionUI Mission Control Preview" width="900">
+</picture>
 
 </div>
 
@@ -55,7 +59,17 @@ Powered by [`aionui-plugin-loader`](https://github.com/bongoduck/aionui-plugin-l
 | **Active Chats & Tasks** | Lists recent AionUI conversations with live status, provider badge, workspace folder shortcut, 1-click chat jump, plus a portable JSON task & project tracker (`customTasksPath` / `AIONUI_TASKS_FILE`). |
 | **1-Click Update Center** | Dynamically checks AionUI, Ollama, and all locally detected CLI agents indexed in AionUI's `agent_metadata` against upstream GitHub / npm releases, with live-progress **Update** actions (`npm`, `agy update`, `winget`/`brew`), automatic Recycle Bin cleanup of leftover `.old` backup binaries, and automatic version re-check. |
 | **Plugins & Safe Delete UI** | Toggle installed hot-loadable plugins, edit `boolean`, `select`, and `number` manifest settings inline (including Safe Delete `trash` vs `quarantine` mode & retention days), and inspect/open/restore/delete quarantined records. |
-| **Multilingual Extension Hub** | Browse `iOfficeAI/AionHub` adapters and search GitHub extensions, MCP servers, and skills with automatic interface-language translation and safe markdown-only `SKILL.md` import. |
+| **Multi-Agent &amp; Global Skill Hub** | Browse `iOfficeAI/AionHub`, **2,200+ curated cross-AI skills** (10 official vendor repos incl. Anthropic, OpenAI, GitHub, Microsoft, Vercel, HuggingFace, Cloudflare, Expo, Remotion, Superpowers + large community skill packs), GitHub Skills, or paste any GitHub URL to scan `SKILL.md`; paginated 10/page with zero scroll lag, functional category filters (`Coding & Dev`, `Design & Office`, `Cloud & Deploy`, `Automation & MCP`, `Writing & Planning`), and 1-click multi-target install/sync across **AionUI**, **Global (`~/.agents/skills`)**, **Antigravity**, **Codex**, **Claude Code**, **Gemini CLI**, **Cursor**, **OpenCode**, and custom folders. |
+
+### Screenshots (Light &amp; Dark Themes)
+
+| Light Mode — Multi-Agent Skill Hub | Dark Mode — Multi-Agent Skill Hub |
+|---|---|
+| <img src="docs/assets/skill-hub-light.png" alt="Multi-Agent Skill Hub (Light)" width="440"> | <img src="docs/assets/skill-hub-dark.png" alt="Multi-Agent Skill Hub (Dark)" width="440"> |
+
+| Light Mode — Models &amp; Workbench | Dark Mode — Models &amp; Workbench |
+|---|---|
+| <img src="docs/assets/overview-light.png" alt="Mission Control Overview (Light)" width="440"> | <img src="docs/assets/overview-dark.png" alt="Mission Control Overview (Dark)" width="440"> |
 
 > [!IMPORTANT]
 > **Security & Privacy**: Configured AionUI API keys stay strictly inside Electron's main process and are never sent to the renderer. All IPC handlers enforce `senderFrame` origin checks, and Extension Hub imports only plain-markdown `SKILL.md` files.
@@ -103,6 +117,13 @@ node src/deploy.mjs uninstall
 ---
 
 ## FAQ & Troubleshooting
+
+<details>
+<summary><strong>Custom Skill Folders (<code>customSkillDirs</code>) &amp; Multi-Agent Sync</strong></summary>
+
+Open **Extension Hub → Installed → `+ Custom Folder`** to register any local folder containing `SKILL.md` subdirectories or standalone Markdown skill files (saved in `<userData>/aionui-suite/suite-config.json` under `customSkillDirs`). Local skill directories are scanned on demand only when opening the Extension Hub — zero background polling or idle CPU usage.
+
+</details>
 
 <details>
 <summary><strong>Custom Tasks Storage Path (<code>customTasksPath</code> / <code>AIONUI_TASKS_FILE</code>)</strong></summary>

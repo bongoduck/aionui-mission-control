@@ -25,7 +25,11 @@
 
 <br>
 
-<img src="assets/preview.svg" alt="AionUI Mission Control" width="900">
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="assets/overview-dark.png">
+  <source media="(prefers-color-scheme: light)" srcset="assets/overview-light.png">
+  <img src="assets/overview-light.png" alt="AionUI Mission Control" width="900">
+</picture>
 
 </div>
 
@@ -47,7 +51,12 @@
 | **活躍對話與任務看板** | 列出近期對話與狀態、工作區捷徑與一鍵跳轉原對話，內建可攜式 JSON 任務與專案看板（支援 `customTasksPath` / `AIONUI_TASKS_FILE`）。 |
 | **一鍵版本與更新中心** | 動態比對 AionUI、Ollama 及 AionUI `agent_metadata` 索引的所有本機 CLI 代理最新版本，提供含即時進度條的**一鍵更新**（`npm`、`agy update`、`winget`/`brew`）、更新後自動回收 `.old` 舊執行檔與自動複檢。 |
 | **外掛設定與安全刪除檢視** | 直接在 AionUI 內開關外掛、調整 `boolean`／`select`／`number` 設定（含安全刪除 `trash`／`quarantine` 模式與保留天數），並檢視／開啟／還原／刪除隔離紀錄。 |
-| **多語外掛整合庫** | 瀏覽 `iOfficeAI/AionHub` 適配器並搜尋 GitHub 擴充／MCP／技能，依介面語系自動翻譯介紹，僅支援純 Markdown 的 `SKILL.md` 安全匯入。 |
+| **全機多代理 Skill 整合庫** | 整合 `iOfficeAI/AionHub`、**73+ 官方跨 AI Skill**（`anthropics/skills`、`openai/skills`、`vercel-labs/agent-skills`）、GitHub Skills 與任意 GitHub 連結掃描；僅匯入純文字 `SKILL.md`，支援一鍵安裝與同步至 **AionUI**、**全域（`~/.agents/skills`）**、**Antigravity**、**Codex**、**Claude Code**、**Gemini CLI**、**Cursor**、**OpenCode** 及自訂資料夾。 |
+
+| Light Mode | Dark Mode |
+|---|---|
+| <img src="assets/skill-hub-light.png" alt="Skill Hub Light" width="440"> | <img src="assets/skill-hub-dark.png" alt="Skill Hub Dark" width="440"> |
+| <img src="assets/overview-light.png" alt="Overview Light" width="440"> | <img src="assets/overview-dark.png" alt="Overview Dark" width="440"> |
 
 > [!IMPORTANT]
 > **安全與隱私**：所有 AionUI API 金鑰僅於 Electron 主程序讀取，絕不外洩至渲染器；所有 IPC 皆強制驗證 `senderFrame` 來源，外掛庫僅匯入純文字 `SKILL.md`。

@@ -1,8 +1,8 @@
 {
   "id": "aionui-mission-control",
   "name": "AionUI Mission Control",
-  "version": "1.1.1",
-  "description": "Native Mission Control: Ollama GPU manager, streaming workbench, Active Sessions Radar with native compact, multilingual Extension Hub, all-agent Update Center, and Unified Plugin Settings (13 languages).",
+  "version": "1.2.0",
+  "description": "Native Mission Control: Ollama GPU manager, streaming workbench, Active Sessions Radar with native compact, Multi-Agent & Global Skill Hub (Anthropic/OpenAI/Vercel + AionHub + GitHub URL), all-agent Update Center, and Unified Plugin Settings (13 languages).",
   "author": "AionUI Community",
   "main": "main.cjs",
   "preload": "preload.cjs",

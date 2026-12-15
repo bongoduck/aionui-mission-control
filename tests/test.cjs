@@ -18,7 +18,7 @@ async function main() {
   // 1. Validate manifest.json
   const manifest = JSON.parse(fs.readFileSync(path.join(__dirname, "..", "plugin", "manifest.json"), "utf8"));
   assert.strictEqual(manifest.id, "aionui-mission-control");
-  assert.strictEqual(manifest.version, "1.1.1");
+  assert.strictEqual(manifest.version, "1.2.0");
   console.log("[1] Manifest schema check: PASS");
 
   // 2. Verify all 13 AionUI languages have 100% key parity with en-US
@@ -201,6 +201,60 @@ async function main() {
     assert.strictEqual(api.classifyCliSource("C:\\Users\\Alice\\AppData\\Roaming\\npm\\codex.cmd"), "npm-or-path");
     assert.strictEqual(api.classifyCliSource(null), "missing");
     console.log("[10] Cross-source CLI install origin classification: PASS");
+
+    // Multi-Agent & Global Skill Hub tests (scopes, multi-agent scan, URL parser, sync, read-only guard, traversal guard)
+    const mockHome = path.join(tmpDir, "mock-home");
+    const globalSkillDir = path.join(mockHome, ".agents", "skills", "global-demo");
+    const claudeSkillDir = path.join(mockHome, ".claude", "skills", "claude-demo");
+    const builtinDemoDir = path.join(tmpDir, "aionui", "builtin-skills", "builtin-demo");
+    const customDir = path.join(tmpDir, "my-custom-skills");
+    fs.mkdirSync(globalSkillDir, { recursive: true });
+    fs.mkdirSync(claudeSkillDir, { recursive: true });
+    fs.mkdirSync(builtinDemoDir, { recursive: true });
+    fs.mkdirSync(customDir, { recursive: true });
+    fs.writeFileSync(path.join(globalSkillDir, "SKILL.md"), "---\nname: Global Demo\ndescription: Cross-agent global skill\n---\nBody", "utf8");
+    fs.writeFileSync(path.join(claudeSkillDir, "SKILL.md"), "---\nname: Claude Demo\ndescription: >\n  Folded multiline\n  description\n---\nBody", "utf8");
+    fs.writeFileSync(path.join(builtinDemoDir, "SKILL.md"), "---\nname: Builtin Demo\ndescription: Built-in readonly\n---\nBody", "utf8");
+    fs.writeFileSync(path.join(customDir, "standalone-guide.md"), "# Custom Guide\nReusable notes for all agents.", "utf8");
+    api.writeCfg({ customSkillDirs: [{ label: "MyDocs", path: customDir }] });
+
+    const inst = await api.getInstalledExtensions({ homeDirOverride: mockHome });
+    assert(inst.items.some(i => i.scopeId === "global-agents" && i.name === "Global Demo"), "Must detect ~/.agents/skills");
+    assert(inst.items.some(i => i.scopeId === "claude-user" && i.description === "Folded multiline description"), "Must parse folded YAML description");
+    assert(inst.items.some(i => i.scopeId === "aionui-builtin" && i.readonly === true), "Must mark built-in skills readonly");
+    assert(inst.items.some(i => i.scopeId === "custom-0" && i.slug === "standalone-guide"), "Must scan customSkillDirs");
+
+    // GitHub URL / slug parser
+    assert.deepStrictEqual(api.parseGitHubSkillTarget("anthropics/skills"), { repoFullName: "anthropics/skills", branch: null, subpath: "" });
+    assert.deepStrictEqual(api.parseGitHubSkillTarget("https://github.com/openai/skills/tree/main/skills/.curated/cloudflare-deploy"), {
+      repoFullName: "openai/skills",
+      branch: "main",
+      subpath: "skills/.curated/cloudflare-deploy",
+    });
+    assert.strictEqual(api.parseGitHubSkillTarget("https://example.com/not-github/repo"), null);
+
+    // Functional skill categorization
+    assert.strictEqual(api.classifySkillFunction("Canvas Design", "canvas-design", ""), "design");
+    assert.strictEqual(api.classifySkillFunction("Cloudflare Deploy", "cloudflare-deploy", ""), "cloud");
+    assert.strictEqual(api.classifySkillFunction("Playwright Browser", "playwright", ""), "automation");
+    assert.strictEqual(api.classifySkillFunction("Define Goal", "define-goal", "planning spec"), "docs");
+    assert.strictEqual(api.classifySkillFunction("ASP.NET Core", "aspnet-core", ""), "dev");
+
+    // Sync skill from Global -> AionUI + Codex
+    const syncRes = api.syncSkillToScopes(path.join(globalSkillDir, "SKILL.md"), ["aionui-user", "codex-user"], { homeDirOverride: mockHome });
+    assert.strictEqual(syncRes.ok, true);
+    assert.strictEqual(syncRes.synced.length, 2);
+    assert(fs.existsSync(path.join(tmpDir, "aionui", "skills", "global-demo", "SKILL.md")), "Must sync skill into AionUI user skills");
+
+    // Remove guard: refuse readonly builtin & refuse path traversal, allow deleting user-installed skill
+    const rmRo = await api.removeInstalledSkill(builtinDemoDir, "aionui-builtin", { homeDirOverride: mockHome });
+    assert.strictEqual(rmRo.ok, false, "Must refuse deleting readonly built-in skill");
+    const rmEsc = await api.removeInstalledSkill(tmpDir, "aionui-user", { homeDirOverride: mockHome });
+    assert.strictEqual(rmEsc.ok, false, "Must refuse path outside target skill scope");
+    const rmOk = await api.removeInstalledSkill(path.join(tmpDir, "aionui", "skills", "global-demo"), "aionui-user", { homeDirOverride: mockHome });
+    assert.strictEqual(rmOk.ok, true, "Must delete writable user-installed skill");
+    assert.strictEqual(fs.existsSync(path.join(tmpDir, "aionui", "skills", "global-demo")), false);
+    console.log("[11] Multi-Agent & Global Skill Hub (scopes, YAML, URL parser, sync, safety guards): PASS");
   } finally {
     fs.rmSync(tmpDir, { recursive: true, force: true });
   }

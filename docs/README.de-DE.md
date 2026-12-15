@@ -25,7 +25,11 @@
 
 <br>
 
-<img src="assets/preview.svg" alt="AionUI Mission Control" width="900">
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="assets/overview-dark.png">
+  <source media="(prefers-color-scheme: light)" srcset="assets/overview-light.png">
+  <img src="assets/overview-light.png" alt="AionUI Mission Control" width="900">
+</picture>
 
 </div>
 
@@ -47,7 +51,12 @@ Basiert auf [`aionui-plugin-loader`](https://github.com/bongoduck/aionui-plugin-
 | **Aktive Chats & Aufgaben** | Aktuelle Chats mit Status, Workspace-Link, 1-Klick-Sprung sowie portabler JSON-Aufgaben-Tracker (`customTasksPath` / `AIONUI_TASKS_FILE`). |
 | **1-Klick-Update-Center** | Prüft AionUI, Ollama und alle CLI-Agenten aus `agent_metadata` und aktualisiert per Klick (`npm`, `agy update`, `winget`/`brew`) mit Fortschrittsbalken. |
 | **Plugins & Safe Delete UI** | Plugins umschalten, `boolean`/`select`/`number`-Optionen bearbeiten (inkl. `trash`/`quarantine`-Modus & Aufbewahrungsdauer) und Quarantäne verwalten. |
-| **Mehrsprachiger Extension Hub** | `iOfficeAI/AionHub` & GitHub-Erweiterungen/MCP/Skills durchsuchen, automatisch übersetzen und nur sicheres Markdown `SKILL.md` importieren. |
+| **Multi-Agent Skill Hub** | `iOfficeAI/AionHub`, **73+ offizielle Skills** (`anthropics/skills`, `openai/skills`, `vercel-labs/agent-skills`) und GitHub-URL-Scan; installiert und synchronisiert reines `SKILL.md` in **AionUI**, **Global (`~/.agents/skills`)**, **Antigravity**, **Codex**, **Claude Code**, **Gemini CLI**, **Cursor** und eigene Ordner. |
+
+| Light Mode | Dark Mode |
+|---|---|
+| <img src="assets/skill-hub-light.png" alt="Skill Hub Light" width="440"> | <img src="assets/skill-hub-dark.png" alt="Skill Hub Dark" width="440"> |
+| <img src="assets/overview-light.png" alt="Overview Light" width="440"> | <img src="assets/overview-dark.png" alt="Overview Dark" width="440"> |
 
 > [!IMPORTANT]
 > **Sicherheit & Datenschutz**: API-Keys verlassen nie den Electron-Main-Prozess; alle IPC-Kanäle prüfen `senderFrame`, und der Extension Hub importiert nur reines `SKILL.md`.
