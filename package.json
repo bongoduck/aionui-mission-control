@@ -1,0 +1,16 @@
+{
+  "name": "aionui-mission-control",
+  "version": "1.0.0",
+  "description": "Hot-loadable native Mission Control for AionUI: local Ollama manager, streaming workbench, active conversations & tasks, one-click CLI update center, unified plugin settings, extension hub, and 13 languages.",
+  "license": "MIT",
+  "scripts": {
+    "apply": "node src/deploy.mjs apply",
+    "uninstall": "node src/deploy.mjs uninstall",
+    "status": "node src/deploy.mjs status",
+    "self-test": "node src/deploy.mjs self-test",
+    "test": "node tests/test.cjs"
+  },
+  "engines": {
+    "node": ">=20.0.0"
+  }
+}
