@@ -18,7 +18,7 @@ async function main() {
   // 1. Validate manifest.json
   const manifest = JSON.parse(fs.readFileSync(path.join(__dirname, "..", "plugin", "manifest.json"), "utf8"));
   assert.strictEqual(manifest.id, "aionui-mission-control");
-  assert.strictEqual(manifest.version, "1.1.0");
+  assert.strictEqual(manifest.version, "1.1.1");
   console.log("[1] Manifest schema check: PASS");
 
   // 2. Verify all 13 AionUI languages have 100% key parity with en-US
@@ -192,6 +192,15 @@ async function main() {
       assert(r2.stdout.includes("ARG1=install") && r2.stdout.includes("ARG2=@github/copilot@latest"), "runSpawnStream args mismatch: " + r2.stdout);
       console.log("[9] Windows .cmd spaced-path quoting & UTF-8 test: PASS");
     }
+
+    // Cross-source CLI install origin classification
+    assert.strictEqual(api.classifyCliSource("C:\\Users\\Alice\\AppData\\Local\\Microsoft\\WinGet\\Packages\\GitHub.Copilot\\copilot.exe"), "winget");
+    assert.strictEqual(api.classifyCliSource("C:\\Users\\Alice\\AppData\\Local\\Programs\\Microsoft VS Code\\bin\\copilot-shim\\copilot.exe"), "vscode");
+    assert.strictEqual(api.classifyCliSource("/opt/homebrew/bin/codex"), "homebrew");
+    assert.strictEqual(api.classifyCliSource("/opt/app/Adapter/node_modules/@openai/codex/bin/codex"), "bundled-adapter");
+    assert.strictEqual(api.classifyCliSource("C:\\Users\\Alice\\AppData\\Roaming\\npm\\codex.cmd"), "npm-or-path");
+    assert.strictEqual(api.classifyCliSource(null), "missing");
+    console.log("[10] Cross-source CLI install origin classification: PASS");
   } finally {
     fs.rmSync(tmpDir, { recursive: true, force: true });
   }
@@ -215,7 +224,7 @@ async function main() {
       assert(!re.test(content), `Privacy leak (${re}) found in ${f}`);
     }
   }
-  console.log(`[10] Open-source privacy audit (${scanFiles.length} files scanned): PASS (0 personal paths/identifiers)`);
+  console.log(`[11] Open-source privacy audit (${scanFiles.length} files scanned): PASS (0 personal paths/identifiers)`);
   console.log("ALL_OSS_TESTS_PASSED");
 }
 

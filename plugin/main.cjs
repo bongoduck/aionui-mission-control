@@ -3,7 +3,7 @@
 
 const i18n = require("./i18n.cjs");
 
-function aionMissionControlMain({ app, appPath, ipcMain, shell, httpRequest, userDataDir } = {}) {
+function aionMissionControlMain({ app, appPath, ipcMain, shell, httpRequest, userDataDir, isTrustedSender: hostTrustedSender } = {}) {
   const fs = require("node:fs");
   const path = require("node:path");
   const os = require("node:os");
@@ -60,6 +60,7 @@ function aionMissionControlMain({ app, appPath, ipcMain, shell, httpRequest, use
   }
 
   function isTrustedSender(event) {
+    if (typeof hostTrustedSender === "function") return Boolean(hostTrustedSender(event));
     try {
       if (!event?.senderFrame || event.senderFrame !== event.sender?.mainFrame) return false;
       const u = new URL(event.senderFrame.url);
@@ -69,6 +70,7 @@ function aionMissionControlMain({ app, appPath, ipcMain, shell, httpRequest, use
           path.resolve(resolvedAppPath, "out/renderer/index.html").toLowerCase()
         );
       }
+      if (u.protocol === "aionui:") return true;
       return (u.protocol === "http:" || u.protocol === "https:") && (u.hostname === "127.0.0.1" || u.hostname === "localhost");
     } catch {
       return false;
@@ -126,16 +128,31 @@ function aionMissionControlMain({ app, appPath, ipcMain, shell, httpRequest, use
   }
 
   function findExecutable(names) {
-    const extraDirs = [];
+    const primaryDirs = [];
+    const fallbackDirs = [];
     if (portableRoot) {
-      extraDirs.push(
-        path.join(portableRoot, "Antigravity", "Bin"),
+      const agyBin = path.join(portableRoot, "Antigravity", "Bin");
+      const olBin = path.join(portableRoot, "LocalModels", "Runtime", "Ollama");
+      if (fs.existsSync(agyBin)) primaryDirs.push(agyBin);
+      if (fs.existsSync(olBin)) primaryDirs.push(olBin);
+      fallbackDirs.push(
         path.join(portableRoot, "Codex", "Adapter", "node_modules", "@openai", "codex-win32-x64", "vendor", "x86_64-pc-windows-msvc", "bin"),
-        path.join(portableRoot, "Codex", "Adapter", "node_modules", ".bin"),
-        path.join(portableRoot, "LocalModels", "Runtime", "Ollama")
+        path.join(portableRoot, "Codex", "Adapter", "node_modules", ".bin")
       );
     }
-    const dirs = [...extraDirs, ...(process.env.PATH || "").split(path.delimiter).filter(Boolean)];
+    const pathDirs = (process.env.PATH || "").split(path.delimiter).filter(Boolean);
+    const stdDirs = process.platform === "win32"
+      ? [
+          process.env.APPDATA ? path.join(process.env.APPDATA, "npm") : "",
+          path.join(os.homedir(), "AppData", "Roaming", "npm"),
+        ].filter(Boolean)
+      : [
+          "/opt/homebrew/bin",
+          "/usr/local/bin",
+          path.join(os.homedir(), ".local", "bin"),
+          path.join(os.homedir(), ".npm-global", "bin"),
+        ];
+    const dirs = [...new Set([...primaryDirs, ...pathDirs, ...stdDirs, ...fallbackDirs])];
     const exts = process.platform === "win32" ? [".exe", ".cmd", ".bat", ""] : [""];
     for (const d of dirs) {
       for (const n of names) {
@@ -250,6 +267,32 @@ function aionMissionControlMain({ app, appPath, ipcMain, shell, httpRequest, use
     return m ? m[1] : null;
   }
 
+  function classifyCliSource(binPath) {
+    if (!binPath) return "missing";
+    const norm = String(binPath).replace(/\\/g, "/").toLowerCase();
+    if (/\/microsoft\/winget\/packages\//.test(norm)) return "winget";
+    if (/\/microsoft vs code\//.test(norm) || /\/vscode\//.test(norm)) return "vscode";
+    if (/\/homebrew\/|\/cellar\//.test(norm)) return "homebrew";
+    if (/\/node_modules\//.test(norm) && !/\/(roaming\/npm|\.npm-global|nvm|volta|fnm)\//.test(norm)) {
+      return "bundled-adapter";
+    }
+    return "npm-or-path";
+  }
+
+  function findGlobalNpmBin(cmdName) {
+    const dirs = process.platform === "win32"
+      ? [process.env.APPDATA ? path.join(process.env.APPDATA, "npm") : "", path.join(os.homedir(), "AppData", "Roaming", "npm")].filter(Boolean)
+      : ["/opt/homebrew/bin", "/usr/local/bin", path.join(os.homedir(), ".npm-global", "bin")];
+    const exts = process.platform === "win32" ? [".cmd", ".exe", ""] : [""];
+    for (const d of dirs) {
+      for (const ext of exts) {
+        const full = path.join(d, cmdName + ext);
+        if (fs.existsSync(full)) return full;
+      }
+    }
+    return null;
+  }
+
   async function checkUpdates() {
     const items = [];
     // A. AionUI Desktop App itself
@@ -282,11 +325,16 @@ function aionMissionControlMain({ app, appPath, ipcMain, shell, httpRequest, use
     }
     const olRel = await fetchJsonQuiet("https://api.github.com/repos/ollama/ollama/releases/latest");
     const olLatest = extractVer(olRel?.tag_name);
-    const hasPkgMgr = process.platform === "win32"
+    const isPortableOllama = Boolean(
+      portableRoot &&
+      ollamaBin &&
+      path.resolve(ollamaBin).toLowerCase().startsWith(path.resolve(portableRoot).toLowerCase() + path.sep)
+    );
+    const hasPkgMgr = !isPortableOllama && (process.platform === "win32"
       ? Boolean(findExecutable(["winget"]))
       : process.platform === "darwin"
       ? Boolean(findExecutable(["brew"]))
-      : false;
+      : false);
     items.push({
       id: "ollama",
       name: "Ollama",
@@ -296,7 +344,11 @@ function aionMissionControlMain({ app, appPath, ipcMain, shell, httpRequest, use
       hasUpdate: Boolean(olLocalVer && olLatest && olLocalVer !== olLatest),
       canAutoUpdate: hasPkgMgr,
       url: olRel?.html_url || "https://github.com/ollama/ollama/releases",
-      updateHint: process.platform === "win32" ? "winget upgrade Ollama.Ollama" : "Download latest Ollama installer",
+      updateHint: isPortableOllama
+        ? "Portable Ollama detected — download latest release to update in place"
+        : process.platform === "win32"
+        ? "winget upgrade Ollama.Ollama"
+        : "Download latest Ollama installer",
     });
 
     // C. Dynamically inspect ALL connectable CLI agents registered in AionUI's agent_metadata
@@ -328,15 +380,36 @@ function aionMissionControlMain({ app, appPath, ipcMain, shell, httpRequest, use
         let latest = null;
         let url = "";
         let updateCmd = "";
+        let canAuto = false;
         const npmPkg = NPM_PKG_MAP[ag.backend];
+        const cliSource = classifyCliSource(bin);
         if (npmPkg) {
           const reg = await fetchJsonQuiet(`https://registry.npmjs.org/${encodeURIComponent(npmPkg)}/latest`);
           latest = extractVer(reg?.version);
           url = `https://www.npmjs.com/package/${npmPkg}`;
-          updateCmd = `npm install -g ${npmPkg}@latest`;
+          if (cliSource === "winget") {
+            updateCmd = "Managed by WinGet (run: winget upgrade)";
+          } else if (cliSource === "vscode") {
+            updateCmd = "Managed by VS Code shim (update via VS Code)";
+          } else if (cliSource === "homebrew") {
+            updateCmd = "Managed by Homebrew (run: brew upgrade)";
+          } else if (cliSource === "bundled-adapter") {
+            const gBin = findGlobalNpmBin(ag.backend);
+            let gNote = "";
+            if (gBin && path.resolve(gBin).toLowerCase() !== path.resolve(bin).toLowerCase()) {
+              const gr = await execCmdSafe(gBin, ["--version"], 3500);
+              const gVer = extractVer(gr.stdout || gr.stderr);
+              if (gVer) gNote = ` · Global npm has ${gVer} (shadowed by adapter in PATH)`;
+            }
+            updateCmd = `Bundled adapter binary${gNote || " (update adapter or prioritize global npm in PATH)"}`;
+          } else {
+            updateCmd = `npm install -g ${npmPkg}@latest`;
+            canAuto = Boolean(findExecutable(["npm"]));
+          }
         } else if (ag.backend === "antigravity") {
           updateCmd = "agy update";
           url = "https://github.com/iOfficeAI/AionUi";
+          canAuto = Boolean(bin);
         }
         let cmds = [];
         try { cmds = JSON.parse(ag.available_commands || "[]").map(c => c.name || c.command || c); } catch {}
@@ -345,11 +418,12 @@ function aionMissionControlMain({ app, appPath, ipcMain, shell, httpRequest, use
           name: ag.name || ag.backend,
           backend: ag.backend,
           kind: "agent",
+          installSource: cliSource,
           status: ag.last_check_status || "detected",
           current: curVer || (bin ? "installed" : "not in PATH"),
           latest,
           hasUpdate: Boolean(curVer && latest && curVer !== latest),
-          canAutoUpdate: Boolean(npmPkg || ag.backend === "antigravity"),
+          canAutoUpdate: canAuto,
           url,
           updateHint: updateCmd || "Check vendor CLI release",
           slashCommandsCount: cmds.length,
@@ -922,7 +996,7 @@ function aionMissionControlMain({ app, appPath, ipcMain, shell, httpRequest, use
     for (const branch of ["main", "master"]) {
       for (const file of ["SKILL.md", "CLAUDE.md"]) {
         try {
-          const r = await fetch(`https://raw.githubusercontent.com/${repoFullName}/${branch}/${file}`, { headers: { "User-Agent": "AionUI-Mission-Control/1.1" } });
+          const r = await fetch(`https://raw.githubusercontent.com/${repoFullName}/${branch}/${file}`, { signal: AbortSignal.timeout(10000), headers: { "User-Agent": "AionUI-Mission-Control/1.1" } });
           if (r.ok) {
             const md = await r.text();
             const dstDir = path.join(userSkillsDir, safeName);
@@ -940,7 +1014,7 @@ function aionMissionControlMain({ app, appPath, ipcMain, shell, httpRequest, use
     if (!repoFullName || !/^[\w.-]+\/[\w.-]+$/.test(repoFullName)) return { ok: false, error: "Invalid repo slug" };
     for (const branch of ["main", "master"]) {
       try {
-        const r = await fetch(`https://raw.githubusercontent.com/${repoFullName}/${branch}/README.md`, { headers: { "User-Agent": "AionUI-Mission-Control/1.1" } });
+        const r = await fetch(`https://raw.githubusercontent.com/${repoFullName}/${branch}/README.md`, { signal: AbortSignal.timeout(10000), headers: { "User-Agent": "AionUI-Mission-Control/1.1" } });
         if (r.ok) {
           const raw = (await r.text()).slice(0, 3500);
           lastTransRateLimited = false;
@@ -1077,7 +1151,7 @@ function aionMissionControlMain({ app, appPath, ipcMain, shell, httpRequest, use
     });
   }
 
-  return { readCfg, writeCfg, getOllamaStatus, getAionProviders, getActiveSessions, checkUpdates, runUpdate, cleanupOldUpdateBinaries, execCmdSafe, runSpawnStream, buildWinCmdArgs, translateText, getInstalledExtensions, searchOnlineExtensions, readTasksData, writeTasksData };
+  return { readCfg, writeCfg, getOllamaStatus, getAionProviders, getActiveSessions, checkUpdates, runUpdate, cleanupOldUpdateBinaries, classifyCliSource, execCmdSafe, runSpawnStream, buildWinCmdArgs, translateText, getInstalledExtensions, searchOnlineExtensions, readTasksData, writeTasksData };
 }
 
 module.exports = function init(ctx) {
