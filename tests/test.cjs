@@ -64,28 +64,46 @@ async function main() {
     fs.mkdirSync(aionDir, { recursive: true });
     const db = new DatabaseSync(path.join(aionDir, "aionui-backend.db"));
     db.exec(`
-      CREATE TABLE conversations (id TEXT PRIMARY KEY, name TEXT, type TEXT, model TEXT, extra TEXT, createTime INTEGER, modifyTime INTEGER);
+      CREATE TABLE users (id TEXT PRIMARY KEY, last_login INTEGER);
+      CREATE TABLE conversations (id TEXT PRIMARY KEY, user_id TEXT, name TEXT, type TEXT, model TEXT, extra TEXT, createTime INTEGER, modifyTime INTEGER, archived_at INTEGER);
       CREATE TABLE messages (id TEXT PRIMARY KEY, conversation_id TEXT, msg_id TEXT, type TEXT, content TEXT, position TEXT, status TEXT, createdAt INTEGER);
       CREATE TABLE agent_metadata (backend TEXT PRIMARY KEY, name TEXT, command TEXT, last_check_status TEXT, available_commands TEXT, sort_order INTEGER);
     `);
     const now = Date.now();
-    db.prepare("INSERT INTO conversations VALUES (?,?,?,?,?,?,?)").run(
+    db.prepare("INSERT INTO users VALUES (?,?)").run("user-active", now);
+    db.prepare("INSERT INTO users VALUES (?,?)").run("user-other", now - 99999);
+    db.prepare("INSERT INTO conversations VALUES (?,?,?,?,?,?,?,?,?)").run(
       "conv-agy-1",
+      "user-active",
       "Main Workspace",
       "acp",
       "",
       JSON.stringify({ backend: "antigravity", workspace: tmpDir, acpSessionId: "agy-sess-123" }),
       now - 1000,
-      now
+      now,
+      null
     );
-    db.prepare("INSERT INTO conversations VALUES (?,?,?,?,?,?,?)").run(
+    db.prepare("INSERT INTO conversations VALUES (?,?,?,?,?,?,?,?,?)").run(
       "conv-codex-1",
+      "user-active",
       "Codex Review",
       "acp",
       "",
       JSON.stringify({ backend: "codex", workspace: tmpDir }),
       now - 5000,
-      now - 2000
+      now - 2000,
+      null
+    );
+    db.prepare("INSERT INTO conversations VALUES (?,?,?,?,?,?,?,?,?)").run(
+      "conv-other-user",
+      "user-other",
+      "Other Account Chat",
+      "acp",
+      "",
+      JSON.stringify({ backend: "antigravity", workspace: tmpDir }),
+      now - 500,
+      now - 500,
+      null
     );
     db.prepare("INSERT INTO messages VALUES (?,?,?,?,?,?,?,?)").run(
       "m-1",
@@ -117,16 +135,22 @@ async function main() {
     assert.strictEqual(cfg1.autoTranslate, false);
     assert.strictEqual(cfg1.defaultOllamaModel, "llama3.2");
 
-    // Active Sessions Radar
+    // Active Sessions Radar (multi-user filtering + safe archive)
     const sessions = api.getActiveSessions();
-    assert(Array.isArray(sessions) && sessions.length === 2, "Expected 2 active sessions");
+    assert(Array.isArray(sessions) && sessions.length === 2, "Expected only 2 active sessions belonging to active user");
+    assert(!sessions.some((s) => s.id === "conv-other-user"), "Must NOT show another account's conversation");
     const agyS = sessions.find((s) => s.id === "conv-agy-1");
     const codexS = sessions.find((s) => s.id === "conv-codex-1");
     assert.strictEqual(agyS.backend, "antigravity");
     assert.strictEqual(agyS.canNativeCompact, true);
+    assert.strictEqual(agyS.canArchive, true);
     assert.strictEqual(agyS.state, "running");
     assert.strictEqual(codexS.supportsSlashCompact, true);
-    console.log("[5] Active Sessions Radar & AGY/Codex compact detection: PASS");
+    assert.strictEqual(api.archiveSession("conv-other-user").ok, false, "Must refuse archiving another user's conversation");
+    const archRes = api.archiveSession("conv-codex-1");
+    assert.strictEqual(archRes.ok, true, "Must archive active user's conversation");
+    assert.strictEqual(api.getActiveSessions().length, 1, "Archived conversation must disappear from active list");
+    console.log("[5] Active Sessions Radar (multi-user isolation + safe archive): PASS");
 
     // Tasks & Projects CRUD
     api.writeTasksData((d) => {

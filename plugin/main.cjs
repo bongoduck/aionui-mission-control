@@ -191,7 +191,21 @@ function aionMissionControlMain({ app, appPath, ipcMain, shell, httpRequest, use
     }
   }
 
-  // ---- 1. Active Sessions Radar (Reads AionUI conversations + latest messages) ----
+  // ---- 1. Active Sessions Radar (Reads AionUI conversations + latest messages, scoped to active user) ----
+  function resolveActiveUserId(db) {
+    try {
+      const hasUsers = db.prepare("SELECT 1 FROM sqlite_master WHERE type='table' AND name='users'").get();
+      if (!hasUsers) return null;
+      const uCols = new Set(db.prepare("PRAGMA table_info(users)").all().map(c => c.name));
+      if (!uCols.has("id")) return null;
+      if (uCols.has("last_login")) {
+        const row = db.prepare("SELECT id FROM users WHERE last_login IS NOT NULL ORDER BY last_login DESC LIMIT 1").get();
+        if (row?.id) return String(row.id);
+      }
+    } catch {}
+    return null;
+  }
+
   function getActiveSessions(limit = 30) {
     if (!fs.existsSync(dbPath)) return [];
     try {
@@ -203,10 +217,19 @@ function aionMissionControlMain({ app, appPath, ipcMain, shell, httpRequest, use
         const updCol = cCols.has("updated_at") ? "updated_at" : cCols.has("modifyTime") ? "modifyTime" : "rowid";
         const creCol = cCols.has("created_at") ? "created_at" : cCols.has("createTime") ? "createTime" : updCol;
         const msgTsCol = mCols.has("created_at") ? "created_at" : mCols.has("createdAt") ? "createdAt" : "rowid";
-        const whereArchive = cCols.has("archived_at") ? "WHERE archived_at IS NULL" : "";
+        const conds = [];
+        const params = [];
+        if (cCols.has("archived_at")) conds.push("archived_at IS NULL");
+        const activeUid = cCols.has("user_id") ? resolveActiveUserId(db) : null;
+        if (activeUid) {
+          conds.push("user_id = ?");
+          params.push(activeUid);
+        }
+        const whereSql = conds.length ? `WHERE ${conds.join(" AND ")}` : "";
+        params.push(limit);
         const rows = db
-          .prepare(`SELECT id, name, type, model, extra, ${creCol} AS createTs, ${updCol} AS updateTs FROM conversations ${whereArchive} ORDER BY ${updCol} DESC LIMIT ?`)
-          .all(limit);
+          .prepare(`SELECT id, name, type, model, extra, ${creCol} AS createTs, ${updCol} AS updateTs FROM conversations ${whereSql} ORDER BY ${updCol} DESC LIMIT ?`)
+          .all(...params);
         const lastMsgStmt = db.prepare(
           `SELECT position, type, ${msgTsCol} AS msgTs FROM messages WHERE conversation_id = ? ORDER BY ${msgTsCol} DESC LIMIT 1`
         );
@@ -235,6 +258,7 @@ function aionMissionControlMain({ app, appPath, ipcMain, shell, httpRequest, use
             modifiedAt: modMs > 0 ? new Date(modMs).toISOString() : null,
             ageHours: Number(ageHours.toFixed(1)),
             state,
+            canArchive: cCols.has("archived_at"),
             canNativeCompact: /antigravity|agy/i.test(backend) && Boolean(nativeSid),
             supportsSlashCompact: /codex|copilot/i.test(backend),
           };
@@ -244,6 +268,32 @@ function aionMissionControlMain({ app, appPath, ipcMain, shell, httpRequest, use
       }
     } catch {
       return [];
+    }
+  }
+
+  function archiveSession(convId) {
+    const id = String(convId || "").trim();
+    if (!id) return { ok: false, error: "Missing conversation ID" };
+    if (!fs.existsSync(dbPath)) return { ok: false, error: "AionUI database not found" };
+    try {
+      const { DatabaseSync } = require("node:sqlite");
+      const db = new DatabaseSync(dbPath, { open: true });
+      try {
+        db.exec("PRAGMA busy_timeout = 3000;");
+        const cCols = new Set(db.prepare("PRAGMA table_info(conversations)").all().map(c => c.name));
+        if (!cCols.has("archived_at")) return { ok: false, error: "Current AionUI schema does not support archiving" };
+        const activeUid = cCols.has("user_id") ? resolveActiveUserId(db) : null;
+        const ts = Date.now();
+        const res = activeUid
+          ? db.prepare("UPDATE conversations SET archived_at = ? WHERE id = ? AND user_id = ? AND archived_at IS NULL").run(ts, id, activeUid)
+          : db.prepare("UPDATE conversations SET archived_at = ? WHERE id = ? AND archived_at IS NULL").run(ts, id);
+        if (!res.changes) return { ok: false, error: "Conversation not found or already archived" };
+        return { ok: true, id, archivedAt: ts };
+      } finally {
+        db.close();
+      }
+    } catch (e) {
+      return { ok: false, error: e.message || String(e) };
     }
   }
 
@@ -1587,6 +1637,7 @@ function aionMissionControlMain({ app, appPath, ipcMain, shell, httpRequest, use
       paths: { cfgPath, tasksPath: getTasksFilePath() },
     }));
     handle("aion-suite:sessions", () => ({ ok: true, items: getActiveSessions(30) }));
+    handle("aion-suite:archive-session", (_e, convId) => archiveSession(convId));
     handle("aion-suite:compact-session", (_e, session) => compactSession(session));
     handle("aion-suite:check-updates", () => checkUpdates());
     handle("aion-suite:run-update", (e, itemId) => runUpdate(e.sender, itemId));
@@ -1675,7 +1726,7 @@ function aionMissionControlMain({ app, appPath, ipcMain, shell, httpRequest, use
     });
   }
 
-  return { readCfg, writeCfg, getOllamaStatus, getAionProviders, getActiveSessions, checkUpdates, runUpdate, cleanupOldUpdateBinaries, classifyCliSource, classifySkillFunction, execCmdSafe, runSpawnStream, buildWinCmdArgs, translateText, getSkillScopes, getInstalledExtensions, fetchOfficialSkillCatalog, parseGitHubSkillTarget, inspectGitHubSkills, searchOnlineExtensions, importSkillMdFromGitHub, syncSkillToScopes, removeInstalledSkill, readTasksData, writeTasksData };
+  return { readCfg, writeCfg, getOllamaStatus, getAionProviders, getActiveSessions, archiveSession, checkUpdates, runUpdate, cleanupOldUpdateBinaries, classifyCliSource, classifySkillFunction, execCmdSafe, runSpawnStream, buildWinCmdArgs, translateText, getSkillScopes, getInstalledExtensions, fetchOfficialSkillCatalog, parseGitHubSkillTarget, inspectGitHubSkills, searchOnlineExtensions, importSkillMdFromGitHub, syncSkillToScopes, removeInstalledSkill, readTasksData, writeTasksData };
 }
 
 module.exports = function init(ctx) {

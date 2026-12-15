@@ -114,6 +114,7 @@ function initMissionControlPreload(host) {
       .as-btn.danger{color:#c84b4b;border-color:rgba(200,75,75,.32)}
       .as-btn.danger:hover{background:rgba(200,75,75,.08);border-color:#c84b4b}
       .as-btn.danger.arm{background:#c84b4b;border-color:#c84b4b;color:#fff}
+      .as-btn.arm-warn{background:#c2842c;border-color:#c2842c;color:#fff}
       .as-list{display:flex;flex-direction:column;gap:9px}
       .as-row{display:flex;align-items:center;justify-content:space-between;gap:14px;padding:13px 18px;border-radius:12px;background:var(--bg-base,#fff);border:1px solid rgba(15,23,42,.04);box-shadow:0 1px 2px rgba(15,23,42,.025);flex-wrap:nowrap;transition:border-color .14s,box-shadow .14s}
       body[arco-theme="dark"] .as-row,[data-theme="dark"] .as-row{background:var(--bg-2,#262626);border-color:rgba(255,255,255,.06);box-shadow:none}
@@ -590,6 +591,7 @@ function initMissionControlPreload(host) {
             </div>
             <div class="as-row-act">
               ${s.workspace ? `<button class="as-btn sm" data-open-p="${esc(s.workspace)}">${esc(t("openDirBtn"))}</button>` : ""}
+              ${s.canArchive ? `<button class="as-btn sm" data-arch-conv="${esc(s.id)}">${esc(t("archiveBtn"))}</button>` : ""}
               <button class="as-btn sm dark" data-jump-conv="${esc(s.id)}">${esc(t("openBtn"))}</button>
             </div>
           </div>`;
@@ -658,10 +660,10 @@ function initMissionControlPreload(host) {
       </div>
     `;
 
-    const bind2Click = (sel, fn) => pane.querySelectorAll(sel).forEach(b => b.addEventListener("click", async () => {
-      if (!b.classList.contains("arm")) {
-        b.classList.add("arm"); b.textContent = t("confirmDeleteBtn");
-        setTimeout(() => { if (b.isConnected && b.classList.contains("arm")) { b.classList.remove("arm"); b.textContent = t("deleteBtn"); } }, 3200);
+    const bind2Click = (sel, fn, resetLabel = t("deleteBtn"), armCls = "arm") => pane.querySelectorAll(sel).forEach(b => b.addEventListener("click", async () => {
+      if (!b.classList.contains(armCls)) {
+        b.classList.add(armCls); b.textContent = t("confirmDeleteBtn");
+        setTimeout(() => { if (b.isConnected && b.classList.contains(armCls)) { b.classList.remove(armCls); b.textContent = resetLabel; } }, 3200);
         return;
       }
       await fn(b);
@@ -670,6 +672,11 @@ function initMissionControlPreload(host) {
     pane.querySelector("#as-radar-ref")?.addEventListener("click", loadAndRenderRadar);
     pane.querySelectorAll("[data-jump-conv]").forEach(b => b.addEventListener("click", () => { closeSuite(); location.hash = `#/conversation/${b.dataset.jumpConv}`; }));
     pane.querySelectorAll("[data-open-p]").forEach(b => b.addEventListener("click", () => invoke("open-path", b.dataset.openP)));
+    bind2Click("[data-arch-conv]", async b => {
+      const r = await invoke("archive-session", b.dataset.archConv);
+      showToast(r?.ok ? t("toastTaskArchived") : (r?.error || t("toastActionFailed")));
+      if (r?.ok) loadAndRenderRadar();
+    }, t("archiveBtn"), "arm-warn");
     pane.querySelectorAll("[data-compact-id]").forEach(b => b.addEventListener("click", async () => {
       b.disabled = true; b.textContent = "...";
       const r = await invoke("compact-session", { acpSessionId: b.dataset.compactId });
