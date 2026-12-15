@@ -126,6 +126,9 @@ function initMissionControlPreload(host) {
       .as-row-sub{font-size:12.5px;color:var(--color-text-2,#5c6470);margin-top:4px;line-height:1.55}
       .as-row-en{font-size:11.5px;color:var(--text-secondary,var(--color-text-2,#64748b));margin-top:3px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
       .as-row-act{display:flex;align-items:center;justify-content:flex-end;gap:8px;flex-shrink:0}
+      #as-pane-radar .as-row-act{min-width:204px}
+      #as-pane-ext .as-row-act{min-width:248px}
+      @media (max-width:720px){#as-pane-radar .as-row-act,#as-pane-ext .as-row-act{min-width:0}}
       .as-tag{display:inline-flex;align-items:center;gap:5px;font-size:11px;font-weight:500;color:var(--color-text-2,#5c6470);background:var(--color-fill-2,#f1f3f6);border:0;padding:2px 8px;border-radius:6px;white-space:nowrap;flex-shrink:0}
       .as-tag.live{color:#3a6e5b;background:rgba(77,128,110,.11)}
       body[arco-theme="dark"] .as-tag.live,[data-theme="dark"] .as-tag.live{color:#5fc29b;background:rgba(95,194,155,.15)}
