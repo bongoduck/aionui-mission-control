@@ -56,18 +56,24 @@
 
 ## Быстрый старт за 3 шага
 
-### Шаг 1 · Требования
+### Вариант A · Установка через AI-агента (быстрее всего)
+Просто отправьте ссылку на этот репозиторий в **AionUI**, **Antigravity**, **Codex CLI** или **Claude Code** с запросом:
+> Установи https://github.com/bongoduck/aionui-mission-control на этом ПК: клонируй репозиторий локально, проверь Node.js >= 20, просмотри скрипт установки, выполни `node src/deploy.mjs apply` (указав `--asar` при нестандартном пути) и выведи результат status.
+
+### Вариант B · Ручная установка за 3 шага
+
+#### Шаг 1 · Требования
 - Установленное настольное приложение **[AionUi](https://github.com/iOfficeAI/AionUi)**.
 - **Node.js `>= 20`** в PATH (проверьте через `node -v`). `npm install` не требуется.
 
-### Шаг 2 · Получить проект
+#### Шаг 2 · Получить проект
 ```bash
 git clone https://github.com/bongoduck/aionui-mission-control.git
 cd aionui-mission-control
 ```
 *(Или скачайте и распакуйте ZIP из **Releases** / **Code → Download ZIP**.)*
 
-### Шаг 3 · Установить и перезапустить AionUI
+#### Шаг 3 · Установить и перезапустить AionUI
 - **Windows (в 1 клик)**: Двойной клик по `scripts/APPLY.cmd` для установки/обновления, `scripts/UNINSTALL.cmd` — для удаления только этого плагина.
 - **Кроссплатформенный CLI (Windows / macOS / Linux)**: 
 ```bash

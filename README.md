@@ -64,18 +64,24 @@ Powered by [`aionui-plugin-loader`](https://github.com/bongoduck/aionui-plugin-l
 
 ## Quick Start
 
-### Step 1 · Prerequisites
+### Option A · Let Your AI Agent Install It (Fastest)
+Paste this repository URL into **AionUI**, **Antigravity**, **Codex CLI**, or **Claude Code** and send:
+> *"Install `https://github.com/bongoduck/aionui-mission-control` on this machine: clone it into a local folder, verify Node.js >= 20, inspect `src/deploy.mjs`, run `node src/deploy.mjs apply` (passing `--asar` if AionUI is in a custom path), and report the `status` output."*
+
+### Option B · Manual 3-Step Install
+
+#### Step 1 · Prerequisites
 - **[AionUi](https://github.com/iOfficeAI/AionUi)** desktop app installed.
 - **Node.js `>= 20`** available in PATH (verify with `node -v`). No `npm install` required.
 
-### Step 2 · Get the Repository
+#### Step 2 · Get the Repository
 ```bash
 git clone https://github.com/bongoduck/aionui-mission-control.git
 cd aionui-mission-control
 ```
 *(Or download and extract the ZIP from **Releases** / **Code → Download ZIP**.)*
 
-### Step 3 · Install & Restart AionUI
+#### Step 3 · Install & Restart AionUI
 - **Windows (1-Click)**: Double-click `scripts/APPLY.cmd` to install/upgrade and restart AionUI; double-click `scripts/UNINSTALL.cmd` to cleanly remove only this plugin.
 - **Cross-Platform CLI (Windows / macOS / Linux)**:
 ```bash

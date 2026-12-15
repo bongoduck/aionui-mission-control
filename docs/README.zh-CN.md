@@ -56,18 +56,24 @@
 
 ## 三步快速安装
 
-### 步骤 1 · 前置要求
+### 方式 A · 直接交给 AI 代理安装（最快）
+直接把本仓库 GitHub 链接发给 **AionUI**、**Antigravity**、**Codex CLI** 或 **Claude Code**，并发送：
+> 请帮我安装 https://github.com/bongoduck/aionui-mission-control：clone 到本地目录、确认 Node.js >= 20、检查安装脚本后执行 `node src/deploy.mjs apply`（如 AionUI 在自定义路径请附带 `--asar`），并汇报 status 结果。
+
+### 方式 B · 手动三步安装
+
+#### 步骤 1 · 前置要求
 - 已安装 **[AionUi](https://github.com/iOfficeAI/AionUi)** 桌面应用。
 - 系统 PATH 中已安装 **Node.js `>= 20`**（可通过 `node -v` 确认），**无需 `npm install`**。
 
-### 步骤 2 · 获取项目
+#### 步骤 2 · 获取项目
 ```bash
 git clone https://github.com/bongoduck/aionui-mission-control.git
 cd aionui-mission-control
 ```
 *（或直接从 **Releases** / **Code → Download ZIP** 下载并解压。）*
 
-### 步骤 3 · 安装并重启 AionUI
+#### 步骤 3 · 安装并重启 AionUI
 - **Windows 一键安装**：双击 `scripts/APPLY.cmd` 一键安装/升级并重启 AionUI；卸载本插件请双击 `scripts/UNINSTALL.cmd`。
 - **跨平台命令行（Windows / macOS / Linux）**：
 ```bash
