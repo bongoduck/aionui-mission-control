@@ -41,7 +41,7 @@ function initMissionControlPreload(host) {
   let isOpen = false, activeTab = "control", lastTabIdx = 0, sysInfo = null, hubData = null;
   const TAB_ORDER = ["control", "radar", "ext", "plugins"];
   const EXT_PAGE_SIZE = 10;
-  let extMode = "online", extCat = "all", extFuncFilter = "all", extSource = "all", extOnlineItems = [], extInstalledItems = [], extScopes = [], extScopeFilter = "all", extPage = 1, extShowOrig = new Set(), extLastLang = "", extRateLimited = false, extGhRateLimited = false;
+  let extMode = "online", extCat = "all", extFuncFilter = "all", extSource = "all", extOnlineItems = [], extInstalledItems = [], extScopes = [], extScopeFilter = "all", extPage = 1, extShowOrig = new Set(), extLastLang = "", extRateLimited = false, extGhRateLimited = false, extSkillUpdates = {};
   let taskFilter = "open", updatesCache = null;
 
   const SVG = {
@@ -127,8 +127,9 @@ function initMissionControlPreload(host) {
       .as-row-en{font-size:11.5px;color:var(--text-secondary,var(--color-text-2,#64748b));margin-top:3px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
       .as-row-act{display:flex;align-items:center;justify-content:flex-end;gap:8px;flex-shrink:0}
       #as-pane-radar .as-row-act{min-width:204px}
-      #as-pane-ext .as-row-act{min-width:248px}
-      @media (max-width:720px){#as-pane-radar .as-row-act,#as-pane-ext .as-row-act{min-width:0}}
+      #as-pane-ext .as-row-act{min-width:256px}
+      .as-btn.slot-w{min-width:104px;justify-content:center}
+      @media (max-width:720px){#as-pane-radar .as-row-act,#as-pane-ext .as-row-act,.as-btn.slot-w{min-width:0}}
       .as-tag{display:inline-flex;align-items:center;gap:5px;font-size:11px;font-weight:500;color:var(--color-text-2,#5c6470);background:var(--color-fill-2,#f1f3f6);border:0;padding:2px 8px;border-radius:6px;white-space:nowrap;flex-shrink:0}
       .as-tag.live{color:#3a6e5b;background:rgba(77,128,110,.11)}
       body[arco-theme="dark"] .as-tag.live,[data-theme="dark"] .as-tag.live{color:#5fc29b;background:rgba(95,194,155,.15)}
@@ -857,6 +858,9 @@ function initMissionControlPreload(host) {
             <button class="as-seg-btn" data-em="installed">${esc(t("extInstalled"))}</button>
           </div>
           <div class="as-ext-top-r">
+            <button id="as-ext-sync-cat" class="as-btn">${esc(t("refreshCatalogBtn"))}</button>
+            <button id="as-ext-chk-upd" class="as-btn" style="display:none">${esc(t("checkSkillUpdBtn"))}</button>
+            <button id="as-ext-upd-all" class="as-btn dark" style="display:none">${esc(t("updateAllSkillsBtn"))}</button>
             <button id="as-ext-url-toggle" class="as-btn">${esc(t("extUrlImportBtn"))}</button>
             <label style="display:inline-flex;align-items:center;gap:8px;height:32px;font-size:12.5px;color:var(--color-text-2,#5c6470);cursor:pointer;white-space:nowrap"><span>${esc(t("extTranslateLabel"))}</span><button id="as-tr-sw" class="as-sw ${suiteCfg.autoTranslate ? "on" : ""}" type="button"></button></label>
           </div>
@@ -905,6 +909,51 @@ function initMissionControlPreload(host) {
       pane.querySelector("#as-ext-url-toggle").addEventListener("click", () => {
         pane.querySelector("#as-url-box")?.classList.toggle("open");
       });
+      pane.querySelector("#as-ext-sync-cat").addEventListener("click", async e => {
+        const btn = e.currentTarget;
+        btn.disabled = true;
+        const r = await invoke("refresh-skill-catalog");
+        btn.disabled = false;
+        if (r?.ok) {
+          showToast(currentLang.startsWith("zh") ? `目錄已更新（共 ${r.total} 個 Skill）` : `Catalog synced (${r.total} skills)`);
+          loadAndRenderExt(true);
+        } else {
+          showToast(r?.error || t("toastActionFailed"));
+        }
+      });
+      pane.querySelector("#as-ext-chk-upd").addEventListener("click", async e => {
+        const btn = e.currentTarget;
+        const orig = btn.textContent;
+        btn.disabled = true;
+        btn.textContent = currentLang.startsWith("zh") ? "檢查中…" : "Checking...";
+        const r = await invoke("check-skill-updates");
+        btn.disabled = false;
+        btn.textContent = orig;
+        if (r?.ok) {
+          extSkillUpdates = r.results || {};
+          showToast(currentLang.startsWith("zh")
+            ? `已檢查 ${r.checkedCount} 個 Skill，${r.updatableCount} 個可更新`
+            : `Checked ${r.checkedCount} skills: ${r.updatableCount} update(s) available`);
+          renderExtList(pane);
+        } else {
+          showToast(r?.error || t("toastActionFailed"));
+        }
+      });
+      pane.querySelector("#as-ext-upd-all").addEventListener("click", async e => {
+        const btn = e.currentTarget;
+        const targets = extInstalledItems.filter(it => extSkillUpdates[it.id]?.status === "update-available");
+        if (!targets.length) return;
+        btn.disabled = true;
+        let okCnt = 0;
+        for (const it of targets) {
+          const u = extSkillUpdates[it.id];
+          const r = await invoke("update-skill", { skillDirPath: it.path, scopeId: it.scopeId, repoFullName: u.repoFullName, branch: u.branch, skillPath: u.skillPath });
+          if (r?.ok) { okCnt++; extSkillUpdates[it.id] = { ...u, status: "up-to-date" }; }
+        }
+        btn.disabled = false;
+        showToast(currentLang.startsWith("zh") ? `已更新 ${okCnt}/${targets.length} 個 Skill` : `Updated ${okCnt}/${targets.length} skills`);
+        loadAndRenderExt(true);
+      });
       pane.querySelector("#as-url-scan").addEventListener("click", async () => {
         const raw = pane.querySelector("#as-url-in").value.trim();
         const stEl = pane.querySelector("#as-url-status");
@@ -948,12 +997,14 @@ function initMissionControlPreload(host) {
       extInstalledItems = res?.items || [];
       if (Array.isArray(res?.scopes)) extScopes = res.scopes;
       renderExtList(pane);
+      if (suiteCfg.autoTranslate && extInstalledItems.length) void translateCurrentPage(pane);
       return;
     }
     await ensureScopesLoaded();
     if (force || !extOnlineItems.length || langChanged) {
       if (langChanged) {
         extOnlineItems.forEach(it => { delete it.descriptionTr; });
+        extInstalledItems.forEach(it => { delete it.descriptionTr; });
       }
       extLastLang = currentLang;
       if (force || !extOnlineItems.length) {
@@ -968,14 +1019,27 @@ function initMissionControlPreload(host) {
   }
 
   async function translateCurrentPage(pane) {
-    if (!suiteCfg.autoTranslate || extMode !== "online") return;
-    const visible = extFuncFilter === "all"
-      ? extOnlineItems
-      : extOnlineItems.filter(x => (x.funcCat || "dev") === extFuncFilter);
-    const totalPages = Math.max(1, Math.ceil(visible.length / EXT_PAGE_SIZE));
-    const safePage = Math.min(Math.max(1, extPage), totalPages);
-    const slice = visible.slice((safePage - 1) * EXT_PAGE_SIZE, safePage * EXT_PAGE_SIZE);
-    const need = slice.filter(it => it.description && !it.descriptionTr);
+    if (!suiteCfg.autoTranslate) return;
+    let slice = [];
+    if (extMode === "installed") {
+      const qLow = (pane.querySelector("#as-ext-q")?.value || "").trim().toLowerCase();
+      const filtered = extInstalledItems.filter(it => {
+        if (extScopeFilter !== "all" && it.scopeId !== extScopeFilter) return false;
+        if (qLow && !`${it.name} ${it.slug} ${it.source} ${it.description}`.toLowerCase().includes(qLow)) return false;
+        return true;
+      });
+      const totalPages = Math.max(1, Math.ceil(filtered.length / EXT_PAGE_SIZE));
+      const safePage = Math.min(Math.max(1, extPage), totalPages);
+      slice = filtered.slice((safePage - 1) * EXT_PAGE_SIZE, safePage * EXT_PAGE_SIZE);
+    } else {
+      const visible = extFuncFilter === "all"
+        ? extOnlineItems
+        : extOnlineItems.filter(x => (x.funcCat || "dev") === extFuncFilter);
+      const totalPages = Math.max(1, Math.ceil(visible.length / EXT_PAGE_SIZE));
+      const safePage = Math.min(Math.max(1, extPage), totalPages);
+      slice = visible.slice((safePage - 1) * EXT_PAGE_SIZE, safePage * EXT_PAGE_SIZE);
+    }
+    const need = slice.filter(it => it.description && !it.descriptionTr && !it.isCatalogTemplate);
     if (!need.length) return;
     const tr = await invoke("translate", need.map(i => i.description), currentLang);
     extRateLimited = Boolean(tr?.rateLimited);
@@ -1021,12 +1085,24 @@ function initMissionControlPreload(host) {
     if (banner) {
       const msgs = [];
       if (extGhRateLimited) msgs.push("GitHub unauthenticated API rate limit reached (60 req/hr). Wait a few minutes or click Refresh later.");
-      if (extRateLimited) msgs.push("Free web translation quota temporarily rate-limited for this IP. You can switch to the Workbench tab to translate with your local Ollama or AionUI API.");
+      if (extRateLimited) msgs.push(t("transRateLimitedMsg"));
       banner.innerHTML = msgs.map(m => `<div class="as-banner">${esc(m)}</div>`).join("");
     }
     const scopeBar = pane.querySelector("#as-scope-bar");
     const srcSel = pane.querySelector("#as-ext-src");
+    const syncCatBtn = pane.querySelector("#as-ext-sync-cat");
+    const chkUpdBtn = pane.querySelector("#as-ext-chk-upd");
+    const updAllBtn = pane.querySelector("#as-ext-upd-all");
+    const urlBtn = pane.querySelector("#as-ext-url-toggle");
+    const updCount = extInstalledItems.filter(it => extSkillUpdates[it.id]?.status === "update-available").length;
     if (srcSel) srcSel.style.display = extMode === "installed" ? "none" : "";
+    if (syncCatBtn) syncCatBtn.style.display = extMode === "installed" ? "none" : "";
+    if (urlBtn) urlBtn.style.display = extMode === "installed" ? "none" : "";
+    if (chkUpdBtn) chkUpdBtn.style.display = extMode === "installed" ? "" : "none";
+    if (updAllBtn) {
+      updAllBtn.style.display = extMode === "installed" && updCount > 0 ? "" : "none";
+      updAllBtn.textContent = `${t("updateAllSkillsBtn")} (${updCount})`;
+    }
     const body = pane.querySelector("#as-ext-body");
     if (!body) return;
     if (extMode === "installed") {
@@ -1040,7 +1116,12 @@ function initMissionControlPreload(host) {
             <button id="as-cdir-toggle" class="as-pill" style="margin-inline-start:auto">${esc(t("extCustomDirBtn"))}</button>
           </div>
         `;
-        scopeBar.querySelectorAll("[data-sf]").forEach(b => b.addEventListener("click", () => { extScopeFilter = b.dataset.sf; extPage = 1; renderExtList(pane); }));
+        scopeBar.querySelectorAll("[data-sf]").forEach(b => b.addEventListener("click", () => {
+          extScopeFilter = b.dataset.sf;
+          extPage = 1;
+          renderExtList(pane);
+          if (suiteCfg.autoTranslate) void translateCurrentPage(pane);
+        }));
         scopeBar.querySelector("#as-cdir-toggle")?.addEventListener("click", () => {
           const box = pane.querySelector("#as-custom-dir-box");
           box?.classList.toggle("open");
@@ -1067,20 +1148,49 @@ function initMissionControlPreload(host) {
       const totalInstPages = Math.max(1, Math.ceil(filtered.length / EXT_PAGE_SIZE));
       if (extPage > totalInstPages) extPage = totalInstPages;
       const instSlice = filtered.slice((extPage - 1) * EXT_PAGE_SIZE, extPage * EXT_PAGE_SIZE);
-      body.innerHTML = !instSlice.length ? `<div class="as-empty">${esc(t("extNoInstalled"))}</div>` : instSlice.map(it => `
+      body.innerHTML = !instSlice.length ? `<div class="as-empty">${esc(t("extNoInstalled"))}</div>` : instSlice.map(it => {
+        const hasDiff = it.descriptionTr && it.descriptionTr !== it.description;
+        const desc = (suiteCfg.autoTranslate && !extShowOrig.has(it.id) && hasDiff ? it.descriptionTr : it.description) || t("noDesc");
+        const upd = extSkillUpdates[it.id] || null;
+        const updTag = upd?.status === "update-available"
+          ? ` <span class="as-tag warn">${esc(t("updateAvailTag"))}</span>`
+          : upd?.status === "up-to-date"
+          ? ` <span class="as-tag live">${esc(t("upToDateTag"))}</span>`
+          : "";
+        return `
         <div class="as-row">
           <div class="as-row-main">
-            <div class="as-row-title"><span class="as-row-title-txt">${esc(it.name)}</span> <span class="as-tag ${it.scopeGroup === "global" ? "live" : ""}">${esc(it.source)}</span></div>
-            <div class="as-row-sub">${esc(it.description || t("noDesc"))}</div>
+            <div class="as-row-title"><span class="as-row-title-txt">${esc(it.name)}</span> <span class="as-tag ${it.scopeGroup === "global" ? "live" : ""}">${esc(it.source)}</span>${updTag}</div>
+            <div class="as-row-sub">${esc(desc)}</div>
             <div class="as-row-en">${esc(it.path)}</div>
           </div>
           <div class="as-row-act">
-            ${it.skillFile ? `<button class="as-btn sm" data-sync-skill="${esc(it.skillFile)}" data-sync-scope="${esc(it.scopeId || "")}" data-sync-name="${esc(it.name)}">${esc(t("extSyncBtn"))}</button>` : ""}
+            ${upd?.status === "update-available"
+              ? `<button class="as-btn sm dark slot-w" data-upd-skill="${esc(it.id)}">${esc(t("updateSkillBtn"))}</button>`
+              : it.skillFile
+              ? `<button class="as-btn sm slot-w" data-sync-skill="${esc(it.skillFile)}" data-sync-scope="${esc(it.scopeId || "")}" data-sync-name="${esc(it.name)}">${esc(t("extSyncBtn"))}</button>`
+              : ""}
             <button class="as-btn sm" data-open-path="${esc(it.path)}">${esc(t("openDirBtn"))}</button>
             ${!it.readonly && it.scopeId && it.scopeId !== "aionhub" ? `<button class="as-btn sm danger" data-rm-skill="${esc(it.path)}" data-rm-scope="${esc(it.scopeId)}">${esc(t("deleteBtn"))}</button>` : ""}
           </div>
         </div>
-      `).join("");
+      `;
+      }).join("");
+      body.querySelectorAll("[data-upd-skill]").forEach(b => b.addEventListener("click", async () => {
+        const it = extInstalledItems.find(x => x.id === b.dataset.updSkill);
+        const u = it ? extSkillUpdates[it.id] : null;
+        if (!it || !u) return;
+        b.disabled = true;
+        const r = await invoke("update-skill", { skillDirPath: it.path, scopeId: it.scopeId, repoFullName: u.repoFullName, branch: u.branch, skillPath: u.skillPath });
+        b.disabled = false;
+        if (r?.ok) {
+          extSkillUpdates[it.id] = { ...u, status: "up-to-date" };
+          showToast(currentLang.startsWith("zh") ? `已更新 ${it.name}` : `Updated ${it.name}`);
+          loadAndRenderExt(true);
+        } else {
+          showToast(r?.error || t("toastActionFailed"));
+        }
+      }));
       body.querySelectorAll("[data-open-path]").forEach(b => b.addEventListener("click", () => invoke("open-path", b.dataset.openPath)));
       body.querySelectorAll("[data-sync-skill]").forEach(b => b.addEventListener("click", () => {
         openSkillTargetDrawer(pane, {
@@ -1110,6 +1220,7 @@ function initMissionControlPreload(host) {
         extPage = nextPg;
         renderExtList(pane);
         hostPage?.querySelector(".as-scroll")?.scrollTo({ top: 0, behavior: "smooth" });
+        if (suiteCfg.autoTranslate) void translateCurrentPage(pane);
       });
       requestAnimationFrame(syncHeaderGutter);
       return;
@@ -1148,8 +1259,12 @@ function initMissionControlPreload(host) {
     const funcLabelMap = { dev: t("funcDev"), design: t("funcDesign"), cloud: t("funcCloud"), automation: t("funcAuto"), docs: t("funcDocs") };
     body.innerHTML = !onlineSlice.length ? `<div class="as-empty">${esc(t("extNoResults"))}</div>` : onlineSlice.map(it => {
       const idx = extOnlineItems.indexOf(it);
-      const hasDiff = it.descriptionTr && it.descriptionTr !== it.description;
-      const desc = (suiteCfg.autoTranslate && !extShowOrig.has(it.id) && hasDiff ? it.descriptionTr : it.description) || t("noDesc");
+      const nativeCatDesc = it.isCatalogTemplate
+        ? t("catalogSkillDesc").replace("{source}", it.source || "").replace("{slug}", it.skillName || it.name || "")
+        : "";
+      const effectiveTr = nativeCatDesc || it.descriptionTr || "";
+      const hasDiff = effectiveTr && effectiveTr !== it.description;
+      const desc = (suiteCfg.autoTranslate && !extShowOrig.has(it.id) && hasDiff ? effectiveTr : it.description) || t("noDesc");
       const fLabel = funcLabelMap[it.funcCat || "dev"] || "";
       return `<div class="as-row">
         <div class="as-row-main">
@@ -1220,10 +1335,14 @@ function initMissionControlPreload(host) {
     const plugins = loaderRes?.plugins || [];
     const updates = updatesCache?.items || [];
     const delItems = [...(delRes?.ledger || []), ...(delRes?.backups || [])].slice(0, 15);
+    const isZh = currentLang.startsWith("zh");
+    const fmtPlugStatus = st => st === "loaded" ? t("modActiveTag") : st === "disabled" ? (isZh ? "已停用" : "Disabled") : st === "error" ? (isZh ? "錯誤" : "Error") : st;
+    const fmtSdMode = m => m === "trash" ? t("safeModeTrash") : m === "quarantine" ? t("safeModeQuarantine") : m;
+    const fmtSdAction = a => a === "trashed_os" ? t("sdActionTrashed") : a === "clean_verified" ? t("sdActionVerified") : a === "quarantined" ? t("sdActionQuarantined") : a === "restored" ? t("sdActionRestored") : (a || "");
 
     pane.innerHTML = `
       <div class="as-sec-head">
-        <span class="as-sec-title">Installed Plugins (${plugins.length})</span>
+        <span class="as-sec-title">${esc(t("installedPluginsTitle"))} (${plugins.length})</span>
         <div style="display:flex;gap:8px">
           ${host?.openPluginsDir ? `<button id="as-open-pdir" class="as-btn sm">${esc(t("openDirBtn"))}</button>` : ""}
         </div>
@@ -1232,7 +1351,7 @@ function initMissionControlPreload(host) {
         ${!plugins.length ? `<div class="as-empty">Plugin Loader active. Drop community plugin folders into aionui-plugins/ to hot-load.</div>` : plugins.map(p => `
           <div class="as-row">
             <div class="as-row-main">
-              <div class="as-row-title">${esc(p.name)} <span class="as-tag">v${esc(p.version)}</span> <span class="as-tag ${p.status === "loaded" ? "live" : p.status === "error" ? "err" : ""}">${esc(p.status)}</span></div>
+              <div class="as-row-title">${esc(p.name)} <span class="as-tag">v${esc(p.version)}</span> <span class="as-tag ${p.status === "loaded" ? "live" : p.status === "error" ? "err" : ""}">${esc(fmtPlugStatus(p.status))}</span></div>
               <div class="as-row-sub">${esc(p.error ? `Error: ${p.error}` : p.description)}</div>
               ${(p.settings || []).length ? `<div style="display:flex;flex-wrap:wrap;align-items:center;gap:8px 16px;margin-top:8px">${(p.settings || []).map(s => {
                 const curVal = p.values?.[s.key] !== undefined ? p.values[s.key] : s.default;
@@ -1264,7 +1383,7 @@ function initMissionControlPreload(host) {
       </div>
 
       <div class="as-sec-head" style="margin-top:24px">
-        <span class="as-sec-title">Version & Update Center (${updatesCache?.totalKnownAgents || 0} AionUI agents indexed)</span>
+        <span class="as-sec-title">${esc(t("updateCenterTitle"))} (${updatesCache?.totalKnownAgents || 0} ${esc(t("agentsIndexedSuffix"))})</span>
         <button id="as-chk-upd" class="as-btn sm">${esc(t("refresh"))}</button>
       </div>
       <div id="as-upd-log" class="as-drawer" style="margin-top:0;margin-bottom:10px"></div>
@@ -1272,13 +1391,13 @@ function initMissionControlPreload(host) {
         ${updates.map(u => `
           <div class="as-row">
             <div class="as-row-main">
-              <div class="as-row-title">${esc(u.name)} <span class="as-mono">${esc(u.current)}</span>${u.latest ? ` → <span class="as-mono">${esc(u.latest)}</span>` : ""} ${u.hasUpdate ? '<span class="as-tag warn">Update available</span>' : '<span class="as-tag live">Up to date</span>'}</div>
-              <div class="as-row-en">${esc(u.updateHint || "")}${u.slashCommandsCount ? ` · ${u.slashCommandsCount} native /commands` : ""}</div>
+              <div class="as-row-title">${esc(u.name)} <span class="as-mono">${esc(u.current)}</span>${u.latest ? ` → <span class="as-mono">${esc(u.latest)}</span>` : ""} ${u.hasUpdate ? `<span class="as-tag warn">${esc(t("updateAvailTag"))}</span>` : `<span class="as-tag live">${esc(t("upToDateTag"))}</span>`}</div>
+              <div class="as-row-en">${esc(u.updateHint || "")}${u.slashCommandsCount ? ` · ${u.slashCommandsCount} ${isZh ? "個原生 /指令" : "native /commands"}` : ""}</div>
             </div>
             <div class="as-row-act">
-              ${u.canAutoUpdate ? `<button class="as-btn sm ${u.hasUpdate ? "dark" : ""}" data-run-upd="${esc(u.id)}" data-upd-name="${esc(u.name)}">${currentLang.startsWith("zh") ? "一鍵更新" : "Update"}</button>` : ""}
-              ${u.updateHint && /^(npm |agy |winget )/.test(u.updateHint) ? `<button class="as-btn sm ghost" data-copy-cmd="${esc(u.updateHint)}">${currentLang.startsWith("zh") ? "複製指令" : "Copy Cmd"}</button>` : ""}
-              ${u.url ? `<button class="as-btn sm" data-ext-url="${esc(u.url)}">${u.id === "aionui-app" && u.hasUpdate ? (currentLang.startsWith("zh") ? "下載更新" : "Download") : esc(t("openPageBtn"))}</button>` : ""}
+              ${u.canAutoUpdate ? `<button class="as-btn sm ${u.hasUpdate ? "dark" : ""}" data-run-upd="${esc(u.id)}" data-upd-name="${esc(u.name)}">${isZh ? "一鍵更新" : esc(t("updateSkillBtn"))}</button>` : ""}
+              ${u.updateHint && /^(npm |agy |winget )/.test(u.updateHint) ? `<button class="as-btn sm ghost" data-copy-cmd="${esc(u.updateHint)}">${isZh ? "複製指令" : "Copy Cmd"}</button>` : ""}
+              ${u.url ? `<button class="as-btn sm" data-ext-url="${esc(u.url)}">${u.id === "aionui-app" && u.hasUpdate ? (isZh ? "下載更新" : "Download") : esc(t("openPageBtn"))}</button>` : ""}
             </div>
           </div>
         `).join("")}
@@ -1286,14 +1405,17 @@ function initMissionControlPreload(host) {
 
       ${delRes?.ok ? `
         <div class="as-sec-head" style="margin-top:24px">
-          <span class="as-sec-title">Safe Delete & Cleanup Records (mode: ${esc(delRes.mode)})</span>
-          <button id="as-open-stage" class="as-btn sm">${esc(t("openDirBtn"))}</button>
+          <span class="as-sec-title">${esc(t("safeDeleteTitle"))} (${esc(fmtSdMode(delRes.mode))})</span>
+          <div style="display:flex;gap:8px">
+            ${delItems.length ? `<button id="as-sd-clear" class="as-btn sm">${esc(t("clearRecordsBtn"))}</button>` : ""}
+            <button id="as-open-stage" class="as-btn sm">${esc(t("openDirBtn"))}</button>
+          </div>
         </div>
         <div class="as-list">
-          ${!delItems.length ? `<div class="as-empty">No quarantined or legacy backup files.</div>` : delItems.map(it => `
+          ${!delItems.length ? `<div class="as-empty">${esc(isZh ? "目前沒有隔離檔或清理歷史紀錄。" : "No quarantined files or cleanup records.")}</div>` : delItems.map(it => `
             <div class="as-row">
               <div class="as-row-main">
-                <div class="as-row-title" style="flex-wrap:wrap">${esc(it.convName || it.convId)} <span class="as-tag">${esc(it.agent)}</span> <span class="as-tag">${esc(it.role)}</span> <span class="as-tag ${it.action === "restored" ? "live" : ""}">${esc(it.action || "recorded")}</span></div>
+                <div class="as-row-title" style="flex-wrap:wrap">${esc(it.convName || it.convId)} <span class="as-tag">${esc(it.agent)}</span> <span class="as-tag ${it.action === "restored" || it.action === "clean_verified" || it.action === "trashed_os" ? "live" : "warn"}">${esc(fmtSdAction(it.action))}</span></div>
                 <div class="as-row-sub">${esc(it.reason)} · ${(Number(it.sizeBytes || 0) / 1024).toFixed(1)} KB</div>
                 <div class="as-row-en">${esc(it.originalPath)}</div>
               </div>
@@ -1411,6 +1533,15 @@ function initMissionControlPreload(host) {
     pane.querySelectorAll("[data-copy-cmd]").forEach(b => b.addEventListener("click", async () => { try { await navigator.clipboard.writeText(b.dataset.copyCmd); showToast("Copied command"); } catch {} }));
     pane.querySelectorAll("[data-ext-url]").forEach(b => b.addEventListener("click", () => invoke("open-external", b.dataset.extUrl)));
     pane.querySelector("#as-open-stage")?.addEventListener("click", () => ipc.invoke("aion-safe-delete:open-folder"));
+    pane.querySelector("#as-sd-clear")?.addEventListener("click", async () => {
+      const r = await ipc.invoke("aion-safe-delete:clear-ledger").catch(() => null);
+      if (r?.ok) {
+        showToast(isZh ? `已清除 ${r.cleared} 筆歷史紀錄` : `Cleared ${r.cleared} completed record(s)`);
+        loadAndRenderPluginsAndUpdates();
+      } else {
+        showToast(r?.error || t("toastActionFailed"));
+      }
+    });
     pane.querySelectorAll("[data-sd-open]").forEach(b => b.addEventListener("click", () => ipc.invoke("aion-safe-delete:open-folder", b.dataset.sdOpen)));
     pane.querySelectorAll("[data-sd-restore]").forEach(b => b.addEventListener("click", async () => { const r = await ipc.invoke("aion-safe-delete:restore", b.dataset.sdRestore, b.dataset.sdOrig); showToast(r?.ok ? "Restored" : r?.error); loadAndRenderPluginsAndUpdates(); }));
     pane.querySelectorAll("[data-sd-trash]").forEach(b => b.addEventListener("click", async () => { const r = await ipc.invoke("aion-safe-delete:trash-item", b.dataset.sdTrash); showToast(r?.ok ? "Moved to Recycle Bin" : r?.error); loadAndRenderPluginsAndUpdates(); }));

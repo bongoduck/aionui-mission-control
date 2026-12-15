@@ -325,6 +325,43 @@ async function main() {
     assert.strictEqual(listOnlyRes.trashed, false);
     assert.strictEqual(fs.existsSync(keepSiblingProj), true, "List-only removal must preserve folder on disk");
     console.log("[12] Project folder inspector & safe Recycle Bin delete guards: PASS");
+
+    // Skill update check & 1-click update (SHA-256 diff + safety guards)
+    const updSkillDir = path.join(tmpDir, "aionui", "skills", "updatable-demo");
+    fs.mkdirSync(updSkillDir, { recursive: true });
+    fs.writeFileSync(path.join(updSkillDir, "SKILL.md"), "---\nname: Updatable Demo\n---\nOld v1", "utf8");
+    fs.writeFileSync(
+      path.join(updSkillDir, ".skill-meta.json"),
+      JSON.stringify({ repoFullName: "owner/repo", branch: "main", skillPath: "skills/updatable-demo/SKILL.md" }),
+      "utf8"
+    );
+    const mockFetch = async () => ({ ok: true, status: 200, text: async () => "---\nname: Updatable Demo\n---\nNew v2" });
+    const chkUpd = await api.checkInstalledSkillUpdates({ homeDirOverride: mockHome, fetchImpl: mockFetch });
+    assert.strictEqual(chkUpd.ok, true);
+    assert.strictEqual(chkUpd.results["aionui-user::updatable-demo"]?.status, "update-available");
+    assert(chkUpd.updatableCount >= 1);
+
+    const updRo = await api.updateInstalledSkill({
+      skillDirPath: builtinDemoDir,
+      scopeId: "aionui-builtin",
+      repoFullName: "owner/repo",
+      branch: "main",
+      skillPath: "skills/updatable-demo/SKILL.md",
+    }, { homeDirOverride: mockHome, fetchImpl: mockFetch });
+    assert.strictEqual(updRo.ok, false, "Must refuse updating readonly built-in skill");
+
+    const updOk = await api.updateInstalledSkill({
+      skillDirPath: updSkillDir,
+      scopeId: "aionui-user",
+      repoFullName: "owner/repo",
+      branch: "main",
+      skillPath: "skills/updatable-demo/SKILL.md",
+    }, { homeDirOverride: mockHome, fetchImpl: mockFetch });
+    assert.strictEqual(updOk.ok, true);
+    assert(fs.readFileSync(path.join(updSkillDir, "SKILL.md"), "utf8").includes("New v2"));
+    const chkAfter = await api.checkInstalledSkillUpdates({ homeDirOverride: mockHome, fetchImpl: mockFetch });
+    assert.strictEqual(chkAfter.results["aionui-user::updatable-demo"]?.status, "up-to-date");
+    console.log("[13] Installed Skill update check & 1-click update: PASS");
   } finally {
     fs.rmSync(tmpDir, { recursive: true, force: true });
   }

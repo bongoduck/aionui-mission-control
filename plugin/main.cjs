@@ -7,6 +7,7 @@ function aionMissionControlMain({ app, appPath, ipcMain, shell, httpRequest, use
   const fs = require("node:fs");
   const path = require("node:path");
   const os = require("node:os");
+  const crypto = require("node:crypto");
   const { execFile, spawn } = require("node:child_process");
   const { fileURLToPath } = require("node:url");
 
@@ -931,8 +932,38 @@ function aionMissionControlMain({ app, appPath, ipcMain, shell, httpRequest, use
     }
   }
 
-  // ---- 4. Dynamic System-Language Translation with Explicit Rate-Limit Detection ----
+  // ---- 4. Dynamic System-Language Translation with Disk Cache & Real Failure-Only Rate-Limit Detection ----
+  const transCachePath = path.join(suiteDataDir, "trans-cache.json");
   const transCache = new Map();
+  let transCacheDirty = false;
+  let transSaveTimer = null;
+  try {
+    if (fs.existsSync(transCachePath)) {
+      const saved = JSON.parse(fs.readFileSync(transCachePath, "utf8"));
+      if (saved && typeof saved === "object") {
+        for (const [k, v] of Object.entries(saved)) {
+          if (typeof v === "string") transCache.set(k, v);
+        }
+      }
+    }
+  } catch {}
+  function scheduleSaveTransCache() {
+    transCacheDirty = true;
+    if (transSaveTimer) return;
+    transSaveTimer = setTimeout(() => {
+      transSaveTimer = null;
+      if (!transCacheDirty) return;
+      transCacheDirty = false;
+      try {
+        ensureDir(suiteDataDir);
+        const obj = {};
+        const entries = Array.from(transCache.entries()).slice(-800);
+        for (const [k, v] of entries) obj[k] = v;
+        fs.writeFileSync(transCachePath, JSON.stringify(obj), "utf8");
+      } catch {}
+    }, 1200);
+    if (typeof transSaveTimer.unref === "function") transSaveTimer.unref();
+  }
   let lastTransRateLimited = false;
 
   function looksAlreadyInTargetLang(text, code) {
@@ -949,40 +980,44 @@ function aionMissionControlMain({ app, appPath, ipcMain, shell, httpRequest, use
   }
 
   async function translateChunk(chunk, targetCode) {
-    const src = /[\u4e00-\u9fff]/.test(chunk) ? "zh-CN" : /[\u3040-\u30ff]/.test(chunk) ? "ja" : /[\uac00-\ud7af]/.test(chunk) ? "ko" : /[\u0400-\u04ff]/.test(chunk) ? "ru" : targetCode === "en" ? "auto" : "en";
-    if (src !== "auto" && src !== targetCode) {
-      try {
-        const u = `https://api.mymemory.translated.net/get?q=${encodeURIComponent(chunk)}&langpair=${encodeURIComponent(src + "|" + targetCode)}`;
-        const ac = new AbortController();
-        const tm = setTimeout(() => ac.abort(), 5500);
-        const r = await fetch(u, { signal: ac.signal, headers: { "User-Agent": "AionUI-Mission-Control/1.1" } });
-        clearTimeout(tm);
-        if (r.ok) {
-          const d = await r.json();
-          if (d?.quotaFinished || /MYMEMORY WARNING/i.test(String(d?.responseData?.translatedText || ""))) {
-            lastTransRateLimited = true;
-          } else if (d?.responseStatus === 200 && d?.responseData?.translatedText) {
-            return String(d.responseData.translatedText).trim();
-          }
-        } else if (r.status === 429) {
-          lastTransRateLimited = true;
-        }
-      } catch {}
-    }
+    let sawRateLimit = false;
+    // 1. Primary: Google Translate gtx endpoint (high reliability, clean full-paragraph support)
     try {
       const u = `https://translate.googleapis.com/translate_a/single?client=gtx&sl=auto&tl=${encodeURIComponent(targetCode)}&dt=t&q=${encodeURIComponent(chunk)}`;
       const ac = new AbortController();
-      const tm = setTimeout(() => ac.abort(), 5000);
+      const tm = setTimeout(() => ac.abort(), 5500);
       const r = await fetch(u, { signal: ac.signal, headers: { "User-Agent": "Mozilla/5.0" } });
       clearTimeout(tm);
       if (r.ok) {
         const arr = await r.json();
         const tr = Array.isArray(arr?.[0]) ? arr[0].map(s => s?.[0] || "").join("") : "";
         if (tr.trim()) return tr.trim();
-      } else if (r.status === 429) {
-        lastTransRateLimited = true;
+      } else if (r.status === 429 || r.status === 403) {
+        sawRateLimit = true;
       }
     } catch {}
+    // 2. Fallback: MyMemory (only called if Google fails)
+    const src = /[\u4e00-\u9fff]/.test(chunk) ? "zh-CN" : /[\u3040-\u30ff]/.test(chunk) ? "ja" : /[\uac00-\ud7af]/.test(chunk) ? "ko" : /[\u0400-\u04ff]/.test(chunk) ? "ru" : targetCode === "en" ? "auto" : "en";
+    if (src !== "auto" && src !== targetCode) {
+      try {
+        const u = `https://api.mymemory.translated.net/get?q=${encodeURIComponent(chunk)}&langpair=${encodeURIComponent(src + "|" + targetCode)}`;
+        const ac = new AbortController();
+        const tm = setTimeout(() => ac.abort(), 5500);
+        const r = await fetch(u, { signal: ac.signal, headers: { "User-Agent": "AionUI-Mission-Control/1.2" } });
+        clearTimeout(tm);
+        if (r.ok) {
+          const d = await r.json();
+          if (d?.quotaFinished || /MYMEMORY WARNING/i.test(String(d?.responseData?.translatedText || ""))) {
+            sawRateLimit = true;
+          } else if (d?.responseStatus === 200 && d?.responseData?.translatedText) {
+            return String(d.responseData.translatedText).trim();
+          }
+        } else if (r.status === 429) {
+          sawRateLimit = true;
+        }
+      } catch {}
+    }
+    if (sawRateLimit) lastTransRateLimited = true;
     return chunk;
   }
 
@@ -994,12 +1029,15 @@ function aionMissionControlMain({ app, appPath, ipcMain, shell, httpRequest, use
     const key = `${code}::${clean}`;
     if (transCache.has(key)) return transCache.get(key);
     const chunks = [];
-    for (let i = 0; i < Math.min(clean.length, 1400); i += 440) chunks.push(clean.slice(i, i + 440));
+    for (let i = 0; i < Math.min(clean.length, 1600); i += 480) chunks.push(clean.slice(i, i + 480));
     const out = [];
     for (const c of chunks) out.push(await translateChunk(c, code));
     const tr = out.join("\n").trim() || clean;
-    if (transCache.size > 600) transCache.clear();
-    transCache.set(key, tr);
+    if (tr !== clean) {
+      if (transCache.size > 900) transCache.clear();
+      transCache.set(key, tr);
+      scheduleSaveTransCache();
+    }
     return tr;
   }
 
@@ -1053,6 +1091,7 @@ function aionMissionControlMain({ app, appPath, ipcMain, shell, httpRequest, use
         stars: null,
         updatedAt: String(raw.generatedAt || "").slice(0, 10),
         description: `${src.label} Agent Skill (${folder}) — ready-to-import SKILL.md compatible with AionUI, Antigravity, Codex, Claude Code & Global ~/.agents.`,
+        isCatalogTemplate: true,
         url: `https://github.com/${src.repo}/blob/${src.branch}/${skillPath}`,
         repoFullName: src.repo,
         branch: src.branch,
@@ -1503,12 +1542,22 @@ function aionMissionControlMain({ app, appPath, ipcMain, shell, httpRequest, use
 
     const derivedName = req.skillName || (rawSkillPath.includes("/") ? rawSkillPath.split("/").slice(-2, -1)[0] : repoFullName.split("/")[1]);
     const safeName = sanitizeSkillSlug(derivedName);
+    const sha256 = crypto.createHash("sha256").update(fetchedMd.replace(/\r\n/g, "\n"), "utf8").digest("hex");
+    const fetchedBranch = uniqBranches.find(b => b) || "main";
+    const metaPayload = JSON.stringify({
+      repoFullName,
+      branch: req.branch || fetchedBranch,
+      skillPath: fetchedFile,
+      sha256,
+      updatedAt: new Date().toISOString(),
+    }, null, 2) + "\n";
     const installed = [];
     for (const sc of targetObjs) {
       const dstDir = path.join(sc.dir, safeName);
       ensureDir(dstDir);
       const dstFile = path.join(dstDir, "SKILL.md");
       fs.writeFileSync(dstFile, fetchedMd, "utf8");
+      try { fs.writeFileSync(path.join(dstDir, ".skill-meta.json"), metaPayload, "utf8"); } catch {}
       installed.push({ scopeId: sc.id, label: sc.label, path: dstFile });
     }
     return { ok: true, file: fetchedFile, skillName: safeName, path: installed[0].path, installed };
@@ -1529,6 +1578,8 @@ function aionMissionControlMain({ app, appPath, ipcMain, shell, httpRequest, use
     if (content.length > 512 * 1024 || content.includes("\0")) return { ok: false, error: "Rejected non-text or oversized skill" };
     const folderName = /^skill\.md$/i.test(path.basename(srcPath)) ? path.basename(path.dirname(srcPath)) : path.basename(srcPath, path.extname(srcPath));
     const safeName = sanitizeSkillSlug(folderName);
+    const srcMetaPath = path.join(path.dirname(srcPath), ".skill-meta.json");
+    const srcMeta = fs.existsSync(srcMetaPath) ? fs.readFileSync(srcMetaPath, "utf8") : null;
 
     const targets = (Array.isArray(targetScopeIds) ? targetScopeIds : [])
       .map(id => scopes.find(s => s.id === id && !s.readonly))
@@ -1542,9 +1593,128 @@ function aionMissionControlMain({ app, appPath, ipcMain, shell, httpRequest, use
       const dstFile = path.join(dstDir, "SKILL.md");
       if (path.resolve(dstFile).toLowerCase() === srcPath.toLowerCase()) continue;
       fs.writeFileSync(dstFile, content, "utf8");
+      if (srcMeta) { try { fs.writeFileSync(path.join(dstDir, ".skill-meta.json"), srcMeta, "utf8"); } catch {} }
       synced.push({ scopeId: sc.id, label: sc.label, path: dstFile });
     }
     return { ok: true, skillName: safeName, synced };
+  }
+
+  function sha256TextNorm(text) {
+    return crypto.createHash("sha256").update(String(text || "").replace(/\r\n/g, "\n"), "utf8").digest("hex");
+  }
+
+  async function resolveSkillUpstream(item, catalogPool) {
+    if (item?.path) {
+      const metaPath = path.join(item.path, ".skill-meta.json");
+      if (fs.existsSync(metaPath)) {
+        try {
+          const m = JSON.parse(fs.readFileSync(metaPath, "utf8"));
+          if (m?.repoFullName && m?.skillPath) {
+            return { repoFullName: m.repoFullName, branch: m.branch || "main", skillPath: m.skillPath };
+          }
+        } catch {}
+      }
+    }
+    const slugLow = String(item?.slug || "").toLowerCase();
+    if (!slugLow) return null;
+    const hit = (catalogPool || []).find(c => String(c.skillName || "").toLowerCase() === slugLow);
+    return hit ? { repoFullName: hit.repoFullName, branch: hit.branch || "main", skillPath: hit.skillPath } : null;
+  }
+
+  async function checkInstalledSkillUpdates({ homeDirOverride = null, fetchImpl = null } = {}) {
+    const doFetch = fetchImpl || fetch;
+    const { items } = await getInstalledExtensions({ homeDirOverride });
+    const cat = await loadZeroQuotaCatalog(false);
+    const catalogPool = [...(cat.official || []), ...(cat.community || [])];
+    const writableItems = items.filter(it => !it.readonly && it.skillFile && it.scopeId && it.scopeId !== "aionhub");
+    const results = {};
+    let updatableCount = 0;
+    let checkedCount = 0;
+
+    const queue = [...writableItems];
+    const worker = async () => {
+      while (queue.length) {
+        const it = queue.shift();
+        if (!it) break;
+        const upstream = await resolveSkillUpstream(it, catalogPool);
+        if (!upstream) {
+          results[it.id] = { status: "local-only" };
+          continue;
+        }
+        checkedCount++;
+        try {
+          const localText = fs.readFileSync(it.skillFile, "utf8");
+          const localHash = sha256TextNorm(localText);
+          const url = `https://raw.githubusercontent.com/${upstream.repoFullName}/${encodeURIComponent(upstream.branch)}/${upstream.skillPath}`;
+          const r = await doFetch(url, { signal: AbortSignal.timeout(7000), headers: { "User-Agent": "AionUI-Mission-Control/1.2" } });
+          if (!r.ok) {
+            results[it.id] = { status: "error", error: `HTTP ${r.status}`, ...upstream };
+            continue;
+          }
+          const remoteText = await r.text();
+          if (remoteText.length > 512 * 1024 || remoteText.includes("\0")) {
+            results[it.id] = { status: "error", error: "Invalid upstream file", ...upstream };
+            continue;
+          }
+          const remoteHash = sha256TextNorm(remoteText);
+          if (remoteHash !== localHash) {
+            updatableCount++;
+            results[it.id] = { status: "update-available", ...upstream, localHash, remoteHash };
+          } else {
+            results[it.id] = { status: "up-to-date", ...upstream };
+          }
+        } catch (e) {
+          results[it.id] = { status: "error", error: e.message || "Network error", ...upstream };
+        }
+      }
+    };
+    await Promise.all(Array.from({ length: Math.min(6, Math.max(1, queue.length)) }, () => worker()));
+    return { ok: true, results, updatableCount, checkedCount, totalWritable: writableItems.length };
+  }
+
+  async function updateInstalledSkill(payload, { homeDirOverride = null, fetchImpl = null } = {}) {
+    const doFetch = fetchImpl || fetch;
+    const req = payload || {};
+    const scopes = getSkillScopes({ homeDirOverride });
+    const sc = scopes.find(s => s.id === req.scopeId);
+    if (!sc || sc.readonly) return { ok: false, error: "Built-in or unknown skill scope cannot be updated" };
+    const base = path.resolve(sc.dir);
+    const targetDir = path.resolve(String(req.skillDirPath || ""));
+    if (!targetDir.toLowerCase().startsWith(base.toLowerCase() + path.sep) || targetDir.toLowerCase() === base.toLowerCase()) {
+      return { ok: false, error: "Refused path outside target skill scope" };
+    }
+    const repoFullName = String(req.repoFullName || "").trim();
+    const branch = String(req.branch || "main").trim();
+    const skillPath = String(req.skillPath || "").trim().replace(/^\/+/, "");
+    if (!/^[\w.-]+\/[\w.-]+$/.test(repoFullName) || !skillPath || skillPath.includes("..") || !/\.md$/i.test(skillPath)) {
+      return { ok: false, error: "Invalid upstream skill coordinates" };
+    }
+    try {
+      const url = `https://raw.githubusercontent.com/${repoFullName}/${encodeURIComponent(branch)}/${skillPath}`;
+      const r = await doFetch(url, { signal: AbortSignal.timeout(10000), headers: { "User-Agent": "AionUI-Mission-Control/1.2" } });
+      if (!r.ok) return { ok: false, error: `Upstream HTTP ${r.status}` };
+      const text = await r.text();
+      if (text.length > 512 * 1024 || text.includes("\0")) return { ok: false, error: "Rejected non-text or oversized file" };
+      ensureDir(targetDir);
+      const dstFile = path.join(targetDir, "SKILL.md");
+      fs.writeFileSync(dstFile, text, "utf8");
+      const meta = { repoFullName, branch, skillPath, sha256: sha256TextNorm(text), updatedAt: new Date().toISOString() };
+      try { fs.writeFileSync(path.join(targetDir, ".skill-meta.json"), JSON.stringify(meta, null, 2) + "\n", "utf8"); } catch {}
+      return { ok: true, path: dstFile, sha256: meta.sha256 };
+    } catch (e) {
+      return { ok: false, error: e.message || String(e) };
+    }
+  }
+
+  async function refreshSkillCatalog() {
+    const cat = await loadZeroQuotaCatalog(true);
+    return {
+      ok: true,
+      official: (cat.official || []).length,
+      community: (cat.community || []).length,
+      total: (cat.official || []).length + (cat.community || []).length,
+      generatedAt: cat.generatedAt || "",
+    };
   }
 
   async function removeInstalledSkill(skillDirPath, scopeId, { homeDirOverride = null } = {}) {
@@ -1871,10 +2041,63 @@ function aionMissionControlMain({ app, appPath, ipcMain, shell, httpRequest, use
     handle("aion-suite:import-skill", (_e, payload) => importSkillMdFromGitHub(payload));
     handle("aion-suite:sync-skill", (_e, srcFile, targetScopes) => syncSkillToScopes(srcFile, targetScopes));
     handle("aion-suite:remove-skill", (_e, dirPath, scopeId) => removeInstalledSkill(dirPath, scopeId));
+    handle("aion-suite:check-skill-updates", () => checkInstalledSkillUpdates());
+    handle("aion-suite:update-skill", (_e, payload) => updateInstalledSkill(payload));
+    handle("aion-suite:refresh-skill-catalog", () => refreshSkillCatalog());
     handle("aion-suite:translate", async (_e, texts, targetLang) => {
       lastTransRateLimited = false;
       const list = Array.isArray(texts) ? texts : [texts];
-      const out = await Promise.all(list.map(t => translateText(t, targetLang || "en-US")));
+      const lang = targetLang || "en-US";
+      const code = i18n.getTranslateCode(lang);
+      const out = list.map(t => String(t || ""));
+      // Batch uncached items into a single request (avoids triggering 429 burst limits!)
+      const pendingIdx = [];
+      for (let i = 0; i < out.length; i++) {
+        const clean = out[i].trim();
+        if (!clean || looksAlreadyInTargetLang(clean, code)) continue;
+        const key = `${code}::${clean}`;
+        if (transCache.has(key)) { out[i] = transCache.get(key); continue; }
+        pendingIdx.push(i);
+      }
+      if (pendingIdx.length > 0) {
+        const SEP = "\n@@AIONSEP@@\n";
+        let batch = [];
+        let batchLen = 0;
+        const flushBatch = async () => {
+          if (!batch.length) return;
+          const joined = batch.map(idx => out[idx].trim().slice(0, 460)).join(SEP);
+          const tr = await translateChunk(joined, code);
+          const parts = tr.split(/\s*@@\s*AIONSEP\s*@@\s*/i);
+          if (parts.length === batch.length) {
+            batch.forEach((idx, k) => {
+              const val = (parts[k] || "").trim() || out[idx];
+              const orig = out[idx].trim();
+              out[idx] = val;
+              if (val !== orig) {
+                if (transCache.size > 900) transCache.clear();
+                transCache.set(`${code}::${orig}`, val);
+                scheduleSaveTransCache();
+              }
+            });
+          } else {
+            // Fallback sequential (gentle, never concurrent burst)
+            for (const idx of batch) {
+              out[idx] = await translateText(out[idx], lang);
+              if (lastTransRateLimited) break;
+            }
+          }
+          batch = [];
+          batchLen = 0;
+        };
+        for (const idx of pendingIdx) {
+          const itemLen = Math.min(out[idx].trim().length, 460) + SEP.length;
+          if (batch.length && batchLen + itemLen > 1400) await flushBatch();
+          if (lastTransRateLimited) break;
+          batch.push(idx);
+          batchLen += itemLen;
+        }
+        if (!lastTransRateLimited) await flushBatch();
+      }
       return { ok: true, translations: out, rateLimited: lastTransRateLimited };
     });
     handle("aion-suite:readme", (_e, repo, tr, lang, opts) => fetchReadme(repo, tr !== false, lang || "en-US", opts || {}));
@@ -1892,7 +2115,7 @@ function aionMissionControlMain({ app, appPath, ipcMain, shell, httpRequest, use
     });
   }
 
-  return { readCfg, writeCfg, getOllamaStatus, getAionProviders, getActiveSessions, archiveSession, checkUpdates, runUpdate, cleanupOldUpdateBinaries, classifyCliSource, classifySkillFunction, execCmdSafe, runSpawnStream, buildWinCmdArgs, translateText, getSkillScopes, getInstalledExtensions, fetchOfficialSkillCatalog, parseGitHubSkillTarget, inspectGitHubSkills, searchOnlineExtensions, importSkillMdFromGitHub, syncSkillToScopes, removeInstalledSkill, inspectProjectFolder, deleteProjectEntry, readTasksData, writeTasksData };
+  return { readCfg, writeCfg, getOllamaStatus, getAionProviders, getActiveSessions, archiveSession, checkUpdates, runUpdate, cleanupOldUpdateBinaries, classifyCliSource, classifySkillFunction, execCmdSafe, runSpawnStream, buildWinCmdArgs, translateText, getSkillScopes, getInstalledExtensions, fetchOfficialSkillCatalog, parseGitHubSkillTarget, inspectGitHubSkills, searchOnlineExtensions, importSkillMdFromGitHub, syncSkillToScopes, removeInstalledSkill, checkInstalledSkillUpdates, updateInstalledSkill, refreshSkillCatalog, inspectProjectFolder, deleteProjectEntry, readTasksData, writeTasksData };
 }
 
 module.exports = function init(ctx) {
