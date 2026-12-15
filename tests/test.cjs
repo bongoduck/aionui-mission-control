@@ -18,7 +18,7 @@ async function main() {
   // 1. Validate manifest.json
   const manifest = JSON.parse(fs.readFileSync(path.join(__dirname, "..", "plugin", "manifest.json"), "utf8"));
   assert.strictEqual(manifest.id, "aionui-mission-control");
-  assert.strictEqual(manifest.version, "1.0.0");
+  assert.strictEqual(manifest.version, "1.1.0");
   console.log("[1] Manifest schema check: PASS");
 
   // 2. Verify all 13 AionUI languages have 100% key parity with en-US
@@ -54,6 +54,7 @@ async function main() {
   assert(preSrc.includes("wbDraft") && preSrc.includes("updateControlModelsInPlace"), "Must preserve workbench draft/output across refresh");
   assert(/@media\s*\(max-width:\s*820px\)/.test(preSrc), "Must support responsive narrow window layout");
   assert(preSrc.includes("listPlugins") || preSrc.includes("aion-loader:list"), "Must integrate unified Plugin Loader settings");
+  assert(preSrc.includes('data-plg-type="select"') && preSrc.includes('data-plg-type="number"'), "Must render select and number plugin settings in Mission Control UI");
   console.log("[4] Preload UX & Loader integration assertions: PASS");
 
   // 5. Sandbox backend tests (config, Active Sessions Radar, Update Center, tasks/projects CRUD, translation)
@@ -148,6 +149,49 @@ async function main() {
     const ol = await api.getOllamaStatus();
     assert.strictEqual(typeof ol.online, "boolean");
     console.log("[7] Ollama status check: PASS (online=" + ol.online + ")");
+
+    // Post-update old binary cleanup (strict pattern matching + trashItem preference)
+    const binDir = path.join(tmpDir, "mock-bin");
+    fs.mkdirSync(binDir, { recursive: true });
+    const fakeExe = path.join(binDir, "agy.exe");
+    const oldBin = path.join(binDir, "agy.exe.1797294804792196300.old");
+    const keepBak = path.join(binDir, "agy.exe.bak");
+    const otherOld = path.join(binDir, "other.exe.12345.old");
+    fs.writeFileSync(fakeExe, "LIVE", "utf8");
+    fs.writeFileSync(oldBin, "OLD_BINARY_BYTES", "utf8");
+    fs.writeFileSync(keepBak, "KEEP_BAK", "utf8");
+    fs.writeFileSync(otherOld, "KEEP_OTHER", "utf8");
+    const trashedPaths = [];
+    const apiWithTrash = aionSuiteMain({
+      userDataDir: tmpDir,
+      shell: {
+        trashItem: async (p) => { trashedPaths.push(p); fs.rmSync(p, { force: true }); },
+      },
+    });
+    const cleanRes = await apiWithTrash.cleanupOldUpdateBinaries(fakeExe);
+    assert.deepStrictEqual(cleanRes.removed, ["agy.exe.1797294804792196300.old"]);
+    assert.strictEqual(cleanRes.viaTrash, true);
+    assert.strictEqual(cleanRes.freedBytes, 16);
+    assert.strictEqual(fs.existsSync(oldBin), false, "Matching .<ts>.old binary must be moved to Recycle Bin");
+    assert.strictEqual(fs.existsSync(fakeExe), true, "Active binary must stay untouched");
+    assert.strictEqual(fs.existsSync(keepBak), true, "Non-.old backup must stay untouched");
+    assert.strictEqual(fs.existsSync(otherOld), true, "Other executable .old must stay untouched");
+    console.log("[8] Post-update old binary cleanup: PASS");
+
+    // Windows .cmd execution with spaces in path (simulates C:\Program Files\nodejs\npm.cmd)
+    if (process.platform === "win32") {
+      const spacedDir = path.join(tmpDir, "Program Files Mock");
+      fs.mkdirSync(spacedDir, { recursive: true });
+      const spacedCmd = path.join(spacedDir, "mock npm.cmd");
+      fs.writeFileSync(spacedCmd, "@echo off\r\necho ARG1=%~1\r\necho ARG2=%~2\r\n", "utf8");
+      const r1 = await api.execCmdSafe(spacedCmd, ["install", "@openai/codex@latest"], 5000);
+      assert.strictEqual(r1.ok, true, "execCmdSafe must execute .cmd inside spaced path");
+      assert(r1.stdout.includes("ARG1=install") && r1.stdout.includes("ARG2=@openai/codex@latest"), "execCmdSafe args mismatch: " + r1.stdout);
+      const r2 = await api.runSpawnStream(spacedCmd, ["install", "@github/copilot@latest"], 5000);
+      assert.strictEqual(r2.ok, true, "runSpawnStream must execute .cmd inside spaced path");
+      assert(r2.stdout.includes("ARG1=install") && r2.stdout.includes("ARG2=@github/copilot@latest"), "runSpawnStream args mismatch: " + r2.stdout);
+      console.log("[9] Windows .cmd spaced-path quoting & UTF-8 test: PASS");
+    }
   } finally {
     fs.rmSync(tmpDir, { recursive: true, force: true });
   }
@@ -171,7 +215,7 @@ async function main() {
       assert(!re.test(content), `Privacy leak (${re}) found in ${f}`);
     }
   }
-  console.log(`[8] Open-source privacy audit (${scanFiles.length} files scanned): PASS (0 personal paths/identifiers)`);
+  console.log(`[10] Open-source privacy audit (${scanFiles.length} files scanned): PASS (0 personal paths/identifiers)`);
   console.log("ALL_OSS_TESTS_PASSED");
 }
 

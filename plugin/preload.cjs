@@ -815,11 +815,29 @@ function initMissionControlPreload(host) {
             <div class="as-row-main">
               <div class="as-row-title">${esc(p.name)} <span class="as-tag">v${esc(p.version)}</span> <span class="as-tag ${p.status === "loaded" ? "live" : p.status === "error" ? "err" : ""}">${esc(p.status)}</span></div>
               <div class="as-row-sub">${esc(p.error ? `Error: ${p.error}` : p.description)}</div>
-              ${(p.settings || []).map(s => s.type === "boolean" ? `
-                <label style="display:inline-flex;align-items:center;gap:6px;margin-top:6px;margin-inline-end:14px;font-size:12px;cursor:pointer">
-                  <input type="checkbox" data-plg-id="${esc(p.id)}" data-plg-key="${esc(s.key)}" ${p.values?.[s.key] !== false ? "checked" : ""}>${esc(s.label)}
-                </label>
-              ` : "").join("")}
+              ${(p.settings || []).length ? `<div style="display:flex;flex-wrap:wrap;align-items:center;gap:8px 16px;margin-top:8px">${(p.settings || []).map(s => {
+                const curVal = p.values?.[s.key] !== undefined ? p.values[s.key] : s.default;
+                if (s.type === "boolean") {
+                  return `<label style="display:inline-flex;align-items:center;gap:6px;font-size:12px;cursor:pointer">
+                    <input type="checkbox" data-plg-id="${esc(p.id)}" data-plg-key="${esc(s.key)}" data-plg-type="boolean" ${curVal !== false ? "checked" : ""}>${esc(s.label)}
+                  </label>`;
+                }
+                if (s.type === "select" && Array.isArray(s.options)) {
+                  return `<label style="display:inline-flex;align-items:center;gap:6px;font-size:12px">
+                    <span>${esc(s.label)}</span>
+                    <select class="as-select" style="height:26px;padding:0 8px;font-size:12px" data-plg-id="${esc(p.id)}" data-plg-key="${esc(s.key)}" data-plg-type="select">
+                      ${s.options.map(opt => `<option value="${esc(opt)}" ${String(curVal) === String(opt) ? "selected" : ""}>${esc(opt)}</option>`).join("")}
+                    </select>
+                  </label>`;
+                }
+                if (s.type === "number") {
+                  return `<label style="display:inline-flex;align-items:center;gap:6px;font-size:12px">
+                    <span>${esc(s.label)}</span>
+                    <input class="as-input" type="number" min="0" max="365" style="width:72px;height:26px;padding:0 8px;font-size:12px" data-plg-id="${esc(p.id)}" data-plg-key="${esc(s.key)}" data-plg-type="number" value="${esc(curVal ?? 0)}">
+                  </label>`;
+                }
+                return "";
+              }).join("")}</div>` : ""}
             </div>
             <div class="as-row-act"><button class="as-sw ${p.enabled ? "on" : ""}" data-plg-toggle="${esc(p.id)}"></button></div>
           </div>
@@ -856,12 +874,12 @@ function initMissionControlPreload(host) {
           ${!delItems.length ? `<div class="as-empty">No quarantined or legacy backup files.</div>` : delItems.map(it => `
             <div class="as-row">
               <div class="as-row-main">
-                <div class="as-row-title">${esc(it.convName || it.convId)} <span class="as-tag">${esc(it.agent)}</span> <span class="as-tag">${esc(it.role)}</span></div>
+                <div class="as-row-title" style="flex-wrap:wrap">${esc(it.convName || it.convId)} <span class="as-tag">${esc(it.agent)}</span> <span class="as-tag">${esc(it.role)}</span> <span class="as-tag ${it.action === "restored" ? "live" : ""}">${esc(it.action || "recorded")}</span></div>
                 <div class="as-row-sub">${esc(it.reason)} · ${(Number(it.sizeBytes || 0) / 1024).toFixed(1)} KB</div>
                 <div class="as-row-en">${esc(it.originalPath)}</div>
               </div>
               <div class="as-row-act">
-                <button class="as-btn sm" data-sd-open="${esc(it.stagedPath || it.originalPath)}">${esc(t("openDirBtn"))}</button>
+                ${it.existsInStage ? `<button class="as-btn sm" data-sd-open="${esc(it.stagedPath)}">${esc(t("openDirBtn"))}</button>` : ""}
                 ${it.restorable && it.existsInStage ? `<button class="as-btn sm" data-sd-restore="${esc(it.stagedPath)}" data-sd-orig="${esc(it.originalPath)}">${esc(t("restoreBtn"))}</button>` : ""}
                 ${it.existsInStage ? `<button class="as-btn sm danger" data-sd-trash="${esc(it.stagedPath)}">${esc(t("deleteBtn"))}</button>` : ""}
               </div>
@@ -879,9 +897,18 @@ function initMissionControlPreload(host) {
       await host.togglePlugin(b.dataset.plgToggle, next);
       showToast("Saved (restart AionUI to apply plugin enable/disable)");
     }));
-    pane.querySelectorAll("[data-plg-key]").forEach(chk => chk.addEventListener("change", async () => {
-      await host.saveSetting(chk.dataset.plgId, chk.dataset.plgKey, chk.checked);
+    pane.querySelectorAll("[data-plg-key]").forEach(el => el.addEventListener("change", async () => {
+      const tp = el.dataset.plgType || "boolean";
+      let val = el.checked;
+      if (tp === "select") val = el.value;
+      else if (tp === "number") {
+        const n = Number(el.value);
+        val = Number.isFinite(n) && n >= 0 ? Math.floor(n) : 0;
+        el.value = String(val);
+      }
+      await host.saveSetting(el.dataset.plgId, el.dataset.plgKey, val);
       showToast(t("toastUpdatedCfg"));
+      if (el.dataset.plgId === "core-safe-delete-guard") loadAndRenderPluginsAndUpdates();
     }));
     const onUpdProg = (_ev, p) => {
       if (!p || !hostPage) return;

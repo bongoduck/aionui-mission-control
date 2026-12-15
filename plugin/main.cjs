@@ -97,16 +97,31 @@ function aionMissionControlMain({ app, appPath, ipcMain, shell, httpRequest, use
     return env;
   }
 
+  function buildWinCmdArgs(bin, args = [], utf8 = true) {
+    const q = s => {
+      const str = String(s ?? "");
+      return /[\s"&|<>^()%]/.test(str) ? `"${str.replace(/"/g, '""')}"` : str;
+    };
+    const cmdLine = [q(bin), ...args.map(q)].join(" ");
+    const prefix = utf8 ? "chcp 65001>nul 2>nul & " : "";
+    return ["/d", "/s", "/c", `"${prefix}${cmdLine}"`];
+  }
+
   function execCmdSafe(bin, args, timeout = 6000, envOverride = null) {
     return new Promise(resolve => {
       const useCmd = process.platform === "win32" && /\.(cmd|bat)$/i.test(bin);
       const file = useCmd ? "cmd.exe" : bin;
-      const finalArgs = useCmd ? ["/d", "/s", "/c", bin, ...args] : args;
+      const finalArgs = useCmd ? buildWinCmdArgs(bin, args, true) : args;
       const env = envOverride ? { ...buildChildEnv(), ...envOverride } : buildChildEnv();
       for (const k of Object.keys(env)) if (env[k] === undefined) delete env[k];
-      execFile(file, finalArgs, { env, windowsHide: true, timeout, maxBuffer: 4 * 1024 * 1024 }, (err, stdout, stderr) => {
-        resolve({ ok: !err, stdout: String(stdout || "").trim(), stderr: String(stderr || "").trim(), error: err?.message || null });
-      });
+      execFile(
+        file,
+        finalArgs,
+        { env, windowsHide: true, windowsVerbatimArguments: useCmd, timeout, maxBuffer: 4 * 1024 * 1024 },
+        (err, stdout, stderr) => {
+          resolve({ ok: !err, stdout: String(stdout || "").trim(), stderr: String(stderr || "").trim(), error: err?.message || null });
+        }
+      );
     });
   }
 
@@ -259,6 +274,12 @@ function aionMissionControlMain({ app, appPath, ipcMain, shell, httpRequest, use
 
     // B. Local Ollama
     const ol = await getOllamaStatus();
+    const ollamaBin = findExecutable(["ollama"]);
+    let olLocalVer = ol.version || null;
+    if (!olLocalVer && ollamaBin) {
+      const ov = await execCmdSafe(ollamaBin, ["--version"], 3000);
+      olLocalVer = extractVer(ov.stdout || ov.stderr);
+    }
     const olRel = await fetchJsonQuiet("https://api.github.com/repos/ollama/ollama/releases/latest");
     const olLatest = extractVer(olRel?.tag_name);
     const hasPkgMgr = process.platform === "win32"
@@ -270,9 +291,9 @@ function aionMissionControlMain({ app, appPath, ipcMain, shell, httpRequest, use
       id: "ollama",
       name: "Ollama",
       kind: "runtime",
-      current: ol.version || (findExecutable(["ollama"]) ? "installed (stopped)" : "not found"),
+      current: olLocalVer ? (ol.online ? olLocalVer : `${olLocalVer} (stopped)`) : ollamaBin ? "installed (stopped)" : "not found",
       latest: olLatest,
-      hasUpdate: Boolean(ol.version && olLatest && ol.version !== olLatest),
+      hasUpdate: Boolean(olLocalVer && olLatest && olLocalVer !== olLatest),
       canAutoUpdate: hasPkgMgr,
       url: olRel?.html_url || "https://github.com/ollama/ollama/releases",
       updateHint: process.platform === "win32" ? "winget upgrade Ollama.Ollama" : "Download latest Ollama installer",
@@ -343,10 +364,15 @@ function aionMissionControlMain({ app, appPath, ipcMain, shell, httpRequest, use
     return new Promise(resolve => {
       const useCmd = process.platform === "win32" && /\.(cmd|bat)$/i.test(bin);
       const file = useCmd ? "cmd.exe" : bin;
-      const finalArgs = useCmd ? ["/d", "/s", "/c", bin, ...args] : args;
+      const finalArgs = useCmd ? buildWinCmdArgs(bin, args, true) : args;
       const env = envOverride ? { ...buildChildEnv(), ...envOverride } : buildChildEnv();
       for (const k of Object.keys(env)) if (env[k] === undefined) delete env[k];
-      const child = spawn(file, finalArgs, { env, windowsHide: true, stdio: ["ignore", "pipe", "pipe"] });
+      const child = spawn(file, finalArgs, {
+        env,
+        windowsHide: true,
+        windowsVerbatimArguments: useCmd,
+        stdio: ["ignore", "pipe", "pipe"],
+      });
       let out = "", errBuf = "", settled = false;
       const stripAnsi = s => String(s || "").replace(/\x1b\[[0-9;?]*[a-zA-Z]/g, "").replace(/\r/g, "\n");
       const timer = setTimeout(() => {
@@ -378,6 +404,37 @@ function aionMissionControlMain({ app, appPath, ipcMain, shell, httpRequest, use
         resolve({ ok: code === 0, stdout: out.trim(), stderr: errBuf.trim(), error: code === 0 ? null : `Exited with code ${code}` });
       });
     });
+  }
+
+  async function cleanupOldUpdateBinaries(binPath) {
+    const out = { removed: [], freedBytes: 0, viaTrash: false };
+    if (!binPath) return out;
+    try {
+      const resolved = path.resolve(String(binPath));
+      const dir = path.dirname(resolved);
+      const base = path.basename(resolved);
+      if (!base || !fs.existsSync(dir)) return out;
+      const escaped = base.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+      const re = new RegExp(`^${escaped}\\.\\d+\\.old$`, process.platform === "win32" ? "i" : "");
+      for (const ent of fs.readdirSync(dir, { withFileTypes: true })) {
+        if (!re.test(ent.name)) continue;
+        const full = path.join(dir, ent.name);
+        let st;
+        try { st = fs.lstatSync(full); } catch { continue; }
+        if (!st.isFile() || st.isSymbolicLink()) continue;
+        try {
+          if (shell && typeof shell.trashItem === "function") {
+            await shell.trashItem(full);
+            out.viaTrash = true;
+          } else {
+            fs.rmSync(full, { force: true });
+          }
+          out.removed.push(ent.name);
+          out.freedBytes += st.size || 0;
+        } catch {}
+      }
+    } catch {}
+    return out;
   }
 
   async function runUpdate(sender, itemId) {
@@ -448,8 +505,17 @@ function aionMissionControlMain({ app, appPath, ipcMain, shell, httpRequest, use
     clearInterval(heartbeat);
 
     if (r.ok) {
-      emit({ stage: "verifying", pct: 94, line: "Verifying installed version...", log: (r.stdout || r.stderr || "").slice(-1600) });
-      return { ok: true, output: (r.stdout || r.stderr || `${label} updated.`).slice(-1600) };
+      let cleaned = { removed: [], freedBytes: 0, viaTrash: false };
+      if (id === "agent-antigravity" && bin) {
+        emit({ stage: "verifying", pct: 91, line: "Cleaning old backup binaries..." });
+        cleaned = await cleanupOldUpdateBinaries(bin);
+      }
+      const cleanNote = cleaned.removed.length
+        ? `\n[Auto-Cleanup] Removed ${cleaned.removed.length} old backup binary (${(cleaned.freedBytes / 1048576).toFixed(1)} MB${cleaned.viaTrash ? " -> Recycle Bin" : ""}): ${cleaned.removed.join(", ")}`
+        : "";
+      const finalOut = ((r.stdout || r.stderr || `${label} updated.`) + cleanNote).slice(-1800);
+      emit({ stage: "verifying", pct: 95, line: cleanNote ? cleanNote.trim() : "Verifying installed version...", log: finalOut });
+      return { ok: true, output: finalOut, cleanedOldFiles: cleaned };
     }
     emit({ stage: "error", pct: 100, line: r.error || "Update failed", log: (r.stderr || r.stdout || r.error || "").slice(-1200) });
     return { ok: false, error: (r.stderr || r.stdout || r.error || "Update failed").slice(-1200) };
@@ -1011,7 +1077,7 @@ function aionMissionControlMain({ app, appPath, ipcMain, shell, httpRequest, use
     });
   }
 
-  return { readCfg, writeCfg, getOllamaStatus, getAionProviders, getActiveSessions, checkUpdates, runUpdate, translateText, getInstalledExtensions, searchOnlineExtensions, readTasksData, writeTasksData };
+  return { readCfg, writeCfg, getOllamaStatus, getAionProviders, getActiveSessions, checkUpdates, runUpdate, cleanupOldUpdateBinaries, execCmdSafe, runSpawnStream, buildWinCmdArgs, translateText, getInstalledExtensions, searchOnlineExtensions, readTasksData, writeTasksData };
 }
 
 module.exports = function init(ctx) {

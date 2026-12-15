@@ -1,31 +1,131 @@
-# AionUI ミッションコントロール（Ollama 管理・多言語拡張ハブ・プロンプトツール）
+<div align="center">
 
-[English](../README.md) | [繁體中文](README.zh-TW.md) | [简体中文](README.zh-CN.md) | **日本語** | [한국어](README.ko-KR.md) | [Русский](README.ru-RU.md) | [Deutsch](README.de-DE.md) | [Español](README.es-ES.md)
+# AionUI Mission Control
 
-AionUI 向けのネイティブ統合パネル。ローカル Ollama GPU 管理、AionUI 設定済み API を自動再利用するストリーミング作業台、システム言語へ自動翻訳する拡張ハブ（AionHub + GitHub）、タスク管理ボードを搭載（13 言語対応）。
+**[AionUi](https://github.com/iOfficeAI/AionUi) 向けネイティブ全画面ミッションコントロール**
 
-![AionUI Mission Control Preview](assets/preview.svg)
+<p>
+  <a href="https://github.com/bongoduck/aionui-mission-control/tags"><img src="https://img.shields.io/github/v/tag/bongoduck/aionui-mission-control?label=version&style=flat-square&color=2f6f62" alt="Version"></a>
+  <a href="../LICENSE"><img src="https://img.shields.io/badge/license-GPL--3.0-blue?style=flat-square" alt="License: GPL-3.0"></a>
+  <img src="https://img.shields.io/badge/node-%3E%3D20-339933?style=flat-square&logo=node.js&logoColor=white" alt="Node.js >= 20">
+  <img src="https://img.shields.io/badge/dependencies-0-2f9e6f?style=flat-square" alt="Zero Dependencies">
+  <img src="https://img.shields.io/badge/i18n-13%20languages%20%2B%20RTL-3f4a59?style=flat-square" alt="13 Languages + RTL">
+</p>
 
-- ローカル Ollama モデルの起動・GPU ロード・VRAM 解放
-- AionUI に登録済みの API を安全に自動連携（キーはメインプロセス限定）
-- システム言語に合わせた拡張機能・GitHub README 自動翻訳プレビュー
-- タスク・プロジェクト管理（完了・中止・アーカイブ・削除対応）
-- 全 13 言語および RTL・ダークモード完全対応
+<p>
+  <a href="../README.md">English</a> ·
+  <a href="README.zh-TW.md">繁體中文</a> ·
+  <a href="README.zh-CN.md">简体中文</a> ·
+  <strong>日本語</strong> ·
+  <a href="README.ko-KR.md">한국어</a> ·
+  <a href="README.ru-RU.md">Русский</a> ·
+  <a href="README.de-DE.md">Deutsch</a> ·
+  <a href="README.es-ES.md">Español</a>
+</p>
 
-## クイックインストール（Node.js >= 20、npm install 不要）
+<br>
 
-- Windows ワンクリック導入：`scripts/APPLY.cmd` をダブルクリック（AionUI 自動終了・適用・再起動）。削除は `scripts/UNINSTALL.cmd`。
-- クロスプラットフォーム CLI（Windows / macOS / Linux）：
+<img src="assets/preview.svg" alt="AionUI Mission Control" width="900">
+
+</div>
+
+<br>
+
+[`aionui-plugin-loader`](https://github.com/bongoduck/aionui-plugin-loader) によるホットロード対応 — ゼロ依存、**13 言語＋RTL 対応**、AionUI ネイティブデザイン準拠。
+
+> [!TIP]
+> **ローダーの事前導入は不要**：初回 `APPLY.cmd` 実行時に `aionui-plugin-loader` を自動導入し、以後の更新では `app.asar` を再パックしません。
+
+---
+
+## 主な機能
+
+| エリア | 機能内容 |
+|---|---|
+| **ローカル Ollama 管理** | Ollama (`:11434`) の導入済みモデルと GPU VRAM 使用状況を確認し、ロード／アンロードや起動をワンクリック操作。 |
+| **ストリーミング作業台** | プロンプト改善・タスク化・ログ要約・翻訳を逐次ストリーミング出力。AionUI 設定済み API やローカル Ollama を再利用し、タブ切替時も下書きを保持。 |
+| **アクティブ会話＆タスク** | 最近の会話一覧、ワークスペース開く、ワンクリック復帰、ポータブル JSON タスク管理（`customTasksPath` / `AIONUI_TASKS_FILE` 対応）。 |
+| **ワンクリック更新センター** | AionUI・Ollama・`agent_metadata` 登録 CLI エージェントの最新版を一括確認し、進捗バー付きで更新（`npm` / `agy update` / `winget`・`brew`）＆自動再確認。 |
+| **プラグイン＆安全削除管理** | プラグインの有効化や `boolean`/`select`/`number` 設定（安全削除モード・保持日数含む）を UI から変更し、隔離ファイルの確認・復元・削除を実行。 |
+| **多言語拡張ハブ** | `iOfficeAI/AionHub` と GitHub 拡張／MCP／スキルを検索し自動翻訳。Markdown 専用 `SKILL.md` のみ安全インポート。 |
+
+> [!IMPORTANT]
+> **セキュリティ＆プライバシー**：API キーは Electron メインプロセス内に留まりレンダラーへ渡りません。全 IPC で `senderFrame` 検証を実施し、拡張ハブは純粋な `SKILL.md` のみ取り込みます。
+
+---
+
+## 3ステップ クイックスタート
+
+### ステップ 1 · 前提条件
+- **[AionUi](https://github.com/iOfficeAI/AionUi)** デスクトップアプリがインストール済みであること。
+- **Node.js `>= 20`** が PATH にあること（`node -v` で確認）。`npm install` 不要。
+
+### ステップ 2 · リポジトリ取得
+```bash
+git clone https://github.com/bongoduck/aionui-mission-control.git
+cd aionui-mission-control
+```
+*（または **Releases** / **Code → Download ZIP** から ZIP を展開してください。）*
+
+### ステップ 3 · インストール＆AionUI 再起動
+- **Windows（ワンクリック）**：`scripts/APPLY.cmd` をダブルクリックで導入／更新、`scripts/UNINSTALL.cmd` で本プラグインのみ削除できます。
+- **クロスプラットフォーム CLI（Windows / macOS / Linux）**：
 ```bash
 node src/deploy.mjs apply
+node src/deploy.mjs status
 node src/deploy.mjs uninstall
 ```
 
-## 関連 AionUI プラグイン（併用可能）
+---
 
-- [`aionui-plugin-loader`](https://github.com/bongoduck/aionui-plugin-loader)
-- [`aionui-quota-sidebar`](https://github.com/bongoduck/aionui-quota-sidebar)
+## 対応プラットフォーム
 
-## MIT ライセンス
+| プラットフォーム | ステータス | 備考 |
+|---|---|---|
+| **Windows 11 (x64)** | 検証済み | 標準／ポータブル版 AionUI 2.2.2 で動作確認済み（書き込み権限チェック付） |
+| **macOS** | 実験的サポート | `app.asar` 更新後に ad-hoc `codesign` を自動実行 |
+| **Linux** | 実験的サポート | `/opt/AionUi` 自動検出および `--asar` 指定に対応 |
 
-[MIT](../LICENSE)
+---
+
+## FAQ・トラブルシューティング
+
+<details>
+<summary><strong>タスク保存先カスタム（`customTasksPath` / `AIONUI_TASKS_FILE`）</strong></summary>
+
+既定は `<userData>/aionui-suite/tasks.json` です。`suite-config.json` の `customTasksPath` または環境変数 `AIONUI_TASKS_FILE` で任意の JSON へ接続できます。
+
+</details>
+
+<details>
+<summary><strong>カスタム `app.asar` / `userData` 指定</strong></summary>
+
+```bash
+node src/deploy.mjs apply --asar "/path/to/AionUi/resources/app.asar"
+node src/deploy.mjs apply --user-data "/path/to/userData" --no-relaunch
+```
+
+</details>
+
+<details>
+<summary><strong>AionUI 更新後に消えた場合</strong></summary>
+
+`scripts/APPLY.cmd` を 1 回再実行するだけで全設定・タスク・プラグインを保持したまま復帰します。
+
+</details>
+
+---
+
+## コンパニオン・エコシステム
+
+| リポジトリ | 役割 | 主な機能 |
+|---|---|---|
+| [`aionui-plugin-loader`](https://github.com/bongoduck/aionui-plugin-loader) | コア基盤 | `sandbox: true` 対応ホットローダー＋ツリー UX・安全削除・`/` スラッシュコマンド |
+| [`aionui-quota-sidebar`](https://github.com/bongoduck/aionui-quota-sidebar) | クォータ監視 | マルチプロバイダ AI クォータサイドバー、自動高さ調整、当日リセット強調、ドラッグ並び替え、13 言語 |
+| **`aionui-mission-control`** *(本リポジトリ)* | ミッションコントロール | ネイティブ統合ハブ：ローカル Ollama GPU 管理、ストリーミング作業台、会話＆タスク、ワンクリック更新、プラグイン＆安全削除管理、13 言語＋RTL |
+
+---
+
+## ライセンス
+
+[GNU General Public License v3.0 (GPL-3.0)](../LICENSE) の下でライセンスされています。
