@@ -26,9 +26,9 @@
 <br>
 
 <picture>
-  <source media="(prefers-color-scheme: dark)" srcset="assets/overview-dark.png">
-  <source media="(prefers-color-scheme: light)" srcset="assets/overview-light.png">
-  <img src="assets/overview-light.png" alt="AionUI Mission Control" width="900">
+  <source media="(prefers-color-scheme: dark)" srcset="assets/skill-hub-dark.png">
+  <source media="(prefers-color-scheme: light)" srcset="assets/skill-hub-light.png">
+  <img src="assets/skill-hub-light.png" alt="AionUI Mission Control" width="860">
 </picture>
 
 </div>
@@ -53,10 +53,23 @@ Impulsado por [`aionui-plugin-loader`](https://github.com/bongoduck/aionui-plugi
 | **Plugins y Safe Delete UI** | Activa plugins, edita ajustes `boolean`/`select`/`number` (incluyendo modo `trash`/`quarantine` y días de retención) y restaura o elimina cuarentenas. |
 | **Hub de Skills Multi-Agente** | `iOfficeAI/AionHub`, **73+ skills oficiales** (`anthropics/skills`, `openai/skills`, `vercel-labs/agent-skills`) y escaneo de URLs de GitHub; instala y sincroniza `SKILL.md` puro entre **AionUI**, **Global (`~/.agents/skills`)**, **Antigravity**, **Codex**, **Claude Code**, **Gemini CLI**, **Cursor** y carpetas locales. |
 
-| Light Mode | Dark Mode |
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="assets/overview-dark.png">
+    <source media="(prefers-color-scheme: light)" srcset="assets/overview-light.png">
+    <img src="assets/overview-light.png" alt="AionUI Mission Control Workbench" width="860">
+  </picture>
+</p>
+
+<details>
+<summary><strong>Light &amp; Dark Themes</strong></summary>
+
+| Light | Dark |
 |---|---|
-| <img src="assets/skill-hub-light.png" alt="Skill Hub Light" width="440"> | <img src="assets/skill-hub-dark.png" alt="Skill Hub Dark" width="440"> |
-| <img src="assets/overview-light.png" alt="Overview Light" width="440"> | <img src="assets/overview-dark.png" alt="Overview Dark" width="440"> |
+| <img src="assets/skill-hub-light.png" alt="Skill Hub Light" width="420"> | <img src="assets/skill-hub-dark.png" alt="Skill Hub Dark" width="420"> |
+| <img src="assets/overview-light.png" alt="Workbench Light" width="420"> | <img src="assets/overview-dark.png" alt="Workbench Dark" width="420"> |
+
+</details>
 
 > [!IMPORTANT]
 > **Seguridad y privacidad**: las claves API permanecen estrictamente en el proceso principal de Electron, todos los IPC validan `senderFrame` y el Hub solo importa `SKILL.md` en Markdown.

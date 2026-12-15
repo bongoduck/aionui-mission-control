@@ -26,9 +26,9 @@
 <br>
 
 <picture>
-  <source media="(prefers-color-scheme: dark)" srcset="assets/overview-dark.png">
-  <source media="(prefers-color-scheme: light)" srcset="assets/overview-light.png">
-  <img src="assets/overview-light.png" alt="AionUI Mission Control" width="900">
+  <source media="(prefers-color-scheme: dark)" srcset="assets/skill-hub-dark.png">
+  <source media="(prefers-color-scheme: light)" srcset="assets/skill-hub-light.png">
+  <img src="assets/skill-hub-light.png" alt="AionUI Mission Control" width="860">
 </picture>
 
 </div>
@@ -53,10 +53,23 @@
 | **插件设置与安全删除视图** | 在 AionUI 内直接启停插件、调整 `boolean`/`select`/`number` 配置项（含安全删除 `trash`/`quarantine` 模式与保留天数），并查看/打开/恢复/删除隔离记录。 |
 | **全机多代理 Skill 整合库** | 整合 `iOfficeAI/AionHub`、**73+ 官方跨 AI Skill**（`anthropics/skills`、`openai/skills`、`vercel-labs/agent-skills`）、GitHub Skills 与任意 GitHub 链接扫描；仅导入纯文本 `SKILL.md`，支持一键安装与同步至 **AionUI**、**全局（`~/.agents/skills`）**、**Antigravity**、**Codex**、**Claude Code**、**Gemini CLI**、**Cursor**、**OpenCode** 及自定义文件夹。 |
 
-| Light Mode | Dark Mode |
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="assets/overview-dark.png">
+    <source media="(prefers-color-scheme: light)" srcset="assets/overview-light.png">
+    <img src="assets/overview-light.png" alt="AionUI Mission Control Workbench" width="860">
+  </picture>
+</p>
+
+<details>
+<summary><strong>Light &amp; Dark Themes</strong></summary>
+
+| Light | Dark |
 |---|---|
-| <img src="assets/skill-hub-light.png" alt="Skill Hub Light" width="440"> | <img src="assets/skill-hub-dark.png" alt="Skill Hub Dark" width="440"> |
-| <img src="assets/overview-light.png" alt="Overview Light" width="440"> | <img src="assets/overview-dark.png" alt="Overview Dark" width="440"> |
+| <img src="assets/skill-hub-light.png" alt="Skill Hub Light" width="420"> | <img src="assets/skill-hub-dark.png" alt="Skill Hub Dark" width="420"> |
+| <img src="assets/overview-light.png" alt="Workbench Light" width="420"> | <img src="assets/overview-dark.png" alt="Workbench Dark" width="420"> |
+
+</details>
 
 > [!IMPORTANT]
 > **安全与隐私**：AionUI 配置的 API Key 全程留在 Electron 主进程，绝不泄露给渲染器；所有 IPC 均强制校验 `senderFrame` 来源，扩展库仅导入纯文本 `SKILL.md`。

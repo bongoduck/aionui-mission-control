@@ -26,9 +26,9 @@
 <br>
 
 <picture>
-  <source media="(prefers-color-scheme: dark)" srcset="assets/overview-dark.png">
-  <source media="(prefers-color-scheme: light)" srcset="assets/overview-light.png">
-  <img src="assets/overview-light.png" alt="AionUI Mission Control" width="900">
+  <source media="(prefers-color-scheme: dark)" srcset="assets/skill-hub-dark.png">
+  <source media="(prefers-color-scheme: light)" srcset="assets/skill-hub-light.png">
+  <img src="assets/skill-hub-light.png" alt="AionUI Mission Control" width="860">
 </picture>
 
 </div>
@@ -53,10 +53,23 @@
 | **플러그인 및 안전 삭제 UI** | 플러그인 토글, `boolean`/`select`/`number` 설정 인라인 편집(안전 삭제 `trash`/`quarantine` 모드·보관 일수 포함) 및 격리 기록 복원/삭제. |
 | **멀티 에이전트 Skill 허브** | `iOfficeAI/AionHub`, **73+ 공식 스킬**(`anthropics/skills`, `openai/skills`, `vercel-labs/agent-skills`), GitHub URL 스캔을 지원하며 순수 `SKILL.md`를 **AionUI**, **전역(`~/.agents/skills`)**, **Antigravity**, **Codex**, **Claude Code**, **Gemini CLI**, **Cursor** 및 사용자 폴더로 일괄 설치·동기화. |
 
-| Light Mode | Dark Mode |
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="assets/overview-dark.png">
+    <source media="(prefers-color-scheme: light)" srcset="assets/overview-light.png">
+    <img src="assets/overview-light.png" alt="AionUI Mission Control Workbench" width="860">
+  </picture>
+</p>
+
+<details>
+<summary><strong>Light &amp; Dark Themes</strong></summary>
+
+| Light | Dark |
 |---|---|
-| <img src="assets/skill-hub-light.png" alt="Skill Hub Light" width="440"> | <img src="assets/skill-hub-dark.png" alt="Skill Hub Dark" width="440"> |
-| <img src="assets/overview-light.png" alt="Overview Light" width="440"> | <img src="assets/overview-dark.png" alt="Overview Dark" width="440"> |
+| <img src="assets/skill-hub-light.png" alt="Skill Hub Light" width="420"> | <img src="assets/skill-hub-dark.png" alt="Skill Hub Dark" width="420"> |
+| <img src="assets/overview-light.png" alt="Workbench Light" width="420"> | <img src="assets/overview-dark.png" alt="Workbench Dark" width="420"> |
+
+</details>
 
 > [!IMPORTANT]
 > **보안 및 개인정보 보호**: API 키는 Electron 메인 프로세스에만 머무르며 모든 IPC는 `senderFrame`을 검증합니다. 확장 허브는 순수 마크다운 `SKILL.md`만 가져옵니다.

@@ -26,9 +26,9 @@
 <br>
 
 <picture>
-  <source media="(prefers-color-scheme: dark)" srcset="assets/overview-dark.png">
-  <source media="(prefers-color-scheme: light)" srcset="assets/overview-light.png">
-  <img src="assets/overview-light.png" alt="AionUI Mission Control" width="900">
+  <source media="(prefers-color-scheme: dark)" srcset="assets/skill-hub-dark.png">
+  <source media="(prefers-color-scheme: light)" srcset="assets/skill-hub-light.png">
+  <img src="assets/skill-hub-light.png" alt="AionUI Mission Control" width="860">
 </picture>
 
 </div>
@@ -53,10 +53,23 @@
 | **プラグイン＆安全削除管理** | プラグインの有効化や `boolean`/`select`/`number` 設定（安全削除モード・保持日数含む）を UI から変更し、隔離ファイルの確認・復元・削除を実行。 |
 | **マルチエージェント Skill ハブ** | `iOfficeAI/AionHub`、**73+ 公式スキル**（`anthropics/skills`・`openai/skills`・`vercel-labs/agent-skills`）、GitHub URL スキャンに対応。純粋な `SKILL.md` を **AionUI**・**グローバル（`~/.agents/skills`）**・**Antigravity**・**Codex**・**Claude Code**・**Gemini CLI**・**Cursor**・カスタムフォルダへ一括導入・同期。 |
 
-| Light Mode | Dark Mode |
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="assets/overview-dark.png">
+    <source media="(prefers-color-scheme: light)" srcset="assets/overview-light.png">
+    <img src="assets/overview-light.png" alt="AionUI Mission Control Workbench" width="860">
+  </picture>
+</p>
+
+<details>
+<summary><strong>Light &amp; Dark Themes</strong></summary>
+
+| Light | Dark |
 |---|---|
-| <img src="assets/skill-hub-light.png" alt="Skill Hub Light" width="440"> | <img src="assets/skill-hub-dark.png" alt="Skill Hub Dark" width="440"> |
-| <img src="assets/overview-light.png" alt="Overview Light" width="440"> | <img src="assets/overview-dark.png" alt="Overview Dark" width="440"> |
+| <img src="assets/skill-hub-light.png" alt="Skill Hub Light" width="420"> | <img src="assets/skill-hub-dark.png" alt="Skill Hub Dark" width="420"> |
+| <img src="assets/overview-light.png" alt="Workbench Light" width="420"> | <img src="assets/overview-dark.png" alt="Workbench Dark" width="420"> |
+
+</details>
 
 > [!IMPORTANT]
 > **セキュリティ＆プライバシー**：API キーは Electron メインプロセス内に留まりレンダラーへ渡りません。全 IPC で `senderFrame` 検証を実施し、拡張ハブは純粋な `SKILL.md` のみ取り込みます。

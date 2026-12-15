@@ -34,9 +34,9 @@
 <br>
 
 <picture>
-  <source media="(prefers-color-scheme: dark)" srcset="docs/assets/overview-dark.png">
-  <source media="(prefers-color-scheme: light)" srcset="docs/assets/overview-light.png">
-  <img src="docs/assets/overview-light.png" alt="AionUI Mission Control Preview" width="900">
+  <source media="(prefers-color-scheme: dark)" srcset="docs/assets/skill-hub-dark.png">
+  <source media="(prefers-color-scheme: light)" srcset="docs/assets/skill-hub-light.png">
+  <img src="docs/assets/skill-hub-light.png" alt="AionUI Mission Control — Multi-Agent Skill Hub" width="860">
 </picture>
 
 </div>
@@ -61,15 +61,23 @@ Powered by [`aionui-plugin-loader`](https://github.com/bongoduck/aionui-plugin-l
 | **Plugins & Safe Delete UI** | Toggle installed hot-loadable plugins, edit `boolean`, `select`, and `number` manifest settings inline (including Safe Delete `trash` vs `quarantine` mode & retention days), and inspect/open/restore/delete quarantined records. |
 | **Multi-Agent &amp; Global Skill Hub** | Browse `iOfficeAI/AionHub`, **2,200+ curated cross-AI skills** (10 official vendor repos incl. Anthropic, OpenAI, GitHub, Microsoft, Vercel, HuggingFace, Cloudflare, Expo, Remotion, Superpowers + large community skill packs), GitHub Skills, or paste any GitHub URL to scan `SKILL.md`; paginated 10/page with zero scroll lag, functional category filters (`Coding & Dev`, `Design & Office`, `Cloud & Deploy`, `Automation & MCP`, `Writing & Planning`), and 1-click multi-target install/sync across **AionUI**, **Global (`~/.agents/skills`)**, **Antigravity**, **Codex**, **Claude Code**, **Gemini CLI**, **Cursor**, **OpenCode**, and custom folders. |
 
-### Screenshots (Light &amp; Dark Themes)
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/assets/overview-dark.png">
+    <source media="(prefers-color-scheme: light)" srcset="docs/assets/overview-light.png">
+    <img src="docs/assets/overview-light.png" alt="AionUI Mission Control — Models &amp; Workbench" width="860">
+  </picture>
+</p>
 
-| Light Mode — Multi-Agent Skill Hub | Dark Mode — Multi-Agent Skill Hub |
-|---|---|
-| <img src="docs/assets/skill-hub-light.png" alt="Multi-Agent Skill Hub (Light)" width="440"> | <img src="docs/assets/skill-hub-dark.png" alt="Multi-Agent Skill Hub (Dark)" width="440"> |
+<details>
+<summary><strong>Compare Light &amp; Dark Themes</strong></summary>
 
-| Light Mode — Models &amp; Workbench | Dark Mode — Models &amp; Workbench |
+| Light Mode | Dark Mode |
 |---|---|
-| <img src="docs/assets/overview-light.png" alt="Mission Control Overview (Light)" width="440"> | <img src="docs/assets/overview-dark.png" alt="Mission Control Overview (Dark)" width="440"> |
+| <img src="docs/assets/skill-hub-light.png" alt="Skill Hub Light" width="420"> | <img src="docs/assets/skill-hub-dark.png" alt="Skill Hub Dark" width="420"> |
+| <img src="docs/assets/overview-light.png" alt="Workbench Light" width="420"> | <img src="docs/assets/overview-dark.png" alt="Workbench Dark" width="420"> |
+
+</details>
 
 > [!IMPORTANT]
 > **Security & Privacy**: Configured AionUI API keys stay strictly inside Electron's main process and are never sent to the renderer. All IPC handlers enforce `senderFrame` origin checks, and Extension Hub imports only plain-markdown `SKILL.md` files.
