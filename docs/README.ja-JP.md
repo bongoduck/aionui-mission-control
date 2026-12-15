@@ -4,6 +4,8 @@
 
 AionUI 向けのネイティブ統合パネル。ローカル Ollama GPU 管理、AionUI 設定済み API を自動再利用するストリーミング作業台、システム言語へ自動翻訳する拡張ハブ（AionHub + GitHub）、タスク管理ボードを搭載（13 言語対応）。
 
+![AionUI Mission Control Preview](assets/preview.svg)
+
 - ローカル Ollama モデルの起動・GPU ロード・VRAM 解放
 - AionUI に登録済みの API を安全に自動連携（キーはメインプロセス限定）
 - システム言語に合わせた拡張機能・GitHub README 自動翻訳プレビュー
@@ -21,9 +23,8 @@ node src/deploy.mjs uninstall
 
 ## 関連 AionUI プラグイン（併用可能）
 
-- [`aionui-quota-sidebar`](../../aionui-quota-sidebar)
-- [`aionui-workspace-tree-ux`](../../aionui-workspace-tree-ux)
-- [`aionui-safe-delete-hook`](../../aionui-safe-delete-hook)
+- [`aionui-plugin-loader`](https://github.com/bongoduck/aionui-plugin-loader)
+- [`aionui-quota-sidebar`](https://github.com/bongoduck/aionui-quota-sidebar)
 
 ## MIT ライセンス
 

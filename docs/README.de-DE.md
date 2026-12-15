@@ -4,6 +4,8 @@
 
 Natives Kontrollzentrum für AionUI mit lokalem Ollama-GPU-Manager, Streaming-Prompt-Werkzeug (nutzt vorhandene AionUI-APIs), mehrsprachigem Extension-Hub mit automatischer Übersetzung in die Systemsprache und Aufgabenboard (13 Sprachen).
 
+![AionUI Mission Control Preview](assets/preview.svg)
+
 - Lokale Ollama-Modelle starten, in GPU laden und VRAM freigeben
 - Automatische Nutzung bereits konfigurierter AionUI-APIs (Keys bleiben im Main-Prozess)
 - Extension-Hub (AionHub + GitHub) mit automatischer Übersetzung in die Systemsprache
@@ -21,9 +23,8 @@ node src/deploy.mjs uninstall
 
 ## Weitere kompatible AionUI-Plugins
 
-- [`aionui-quota-sidebar`](../../aionui-quota-sidebar)
-- [`aionui-workspace-tree-ux`](../../aionui-workspace-tree-ux)
-- [`aionui-safe-delete-hook`](../../aionui-safe-delete-hook)
+- [`aionui-plugin-loader`](https://github.com/bongoduck/aionui-plugin-loader)
+- [`aionui-quota-sidebar`](https://github.com/bongoduck/aionui-quota-sidebar)
 
 ## MIT-Lizenz
 

@@ -4,6 +4,8 @@
 
 Нативная панель управления для AionUI: управление локальными моделями Ollama и VRAM, потоковые инструменты для промптов через уже подключённые API AionUI, каталог расширений (AionHub + GitHub) с автопереводом на язык системы и доска задач (13 языков).
 
+![AionUI Mission Control Preview](assets/preview.svg)
+
 - Управление локальными моделями Ollama и освобождение VRAM
 - Автоиспользование уже настроенных API в AionUI (ключи не покидают main-процесс)
 - Каталог расширений с динамическим переводом описаний и README на язык системы
@@ -21,9 +23,8 @@ node src/deploy.mjs uninstall
 
 ## Другие совместимые плагины AionUI
 
-- [`aionui-quota-sidebar`](../../aionui-quota-sidebar)
-- [`aionui-workspace-tree-ux`](../../aionui-workspace-tree-ux)
-- [`aionui-safe-delete-hook`](../../aionui-safe-delete-hook)
+- [`aionui-plugin-loader`](https://github.com/bongoduck/aionui-plugin-loader)
+- [`aionui-quota-sidebar`](https://github.com/bongoduck/aionui-quota-sidebar)
 
 ## Лицензия MIT
 

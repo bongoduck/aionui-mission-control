@@ -4,6 +4,8 @@
 
 Centro de control nativo para AionUI con gestión local de GPU para Ollama, banco de prompts en tiempo real que reutiliza tus APIs de AionUI, Hub de extensiones con traducción automática al idioma del sistema y tablero de tareas (13 idiomas).
 
+![AionUI Mission Control Preview](assets/preview.svg)
+
 - Control local de modelos Ollama y liberación de VRAM
 - Reutiliza automáticamente las APIs ya configuradas en AionUI sin exponer claves
 - Hub de extensiones (AionHub + GitHub) con traducción automática al idioma del sistema
@@ -21,9 +23,8 @@ node src/deploy.mjs uninstall
 
 ## Otros plugins compatibles para AionUI
 
-- [`aionui-quota-sidebar`](../../aionui-quota-sidebar)
-- [`aionui-workspace-tree-ux`](../../aionui-workspace-tree-ux)
-- [`aionui-safe-delete-hook`](../../aionui-safe-delete-hook)
+- [`aionui-plugin-loader`](https://github.com/bongoduck/aionui-plugin-loader)
+- [`aionui-quota-sidebar`](https://github.com/bongoduck/aionui-quota-sidebar)
 
 ## Licencia MIT
 
