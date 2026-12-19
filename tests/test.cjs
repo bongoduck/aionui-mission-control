@@ -362,6 +362,83 @@ async function main() {
     const chkAfter = await api.checkInstalledSkillUpdates({ homeDirOverride: mockHome, fetchImpl: mockFetch });
     assert.strictEqual(chkAfter.results["aionui-user::updatable-demo"]?.status, "up-to-date");
     console.log("[13] Installed Skill update check & 1-click update: PASS");
+    const priorHome = process.env.CODEX_HOME, priorFetch = global.fetch;
+    try {
+      process.env.CODEX_HOME = path.join(mockHome, ".codex");
+      const managedDir = path.join(process.env.CODEX_HOME, "skills", ".system", "imagegen");
+      fs.mkdirSync(managedDir, { recursive: true });
+      const longDesc = "Generate images using code-native tooling. ".repeat(60) + "IMAGE_END";
+      const pristine = `---\nname: imagegen\ndescription: "${longDesc}"\n---\nCLI managed`;
+      const file = path.join(managedDir, "SKILL.md");
+      fs.writeFileSync(file, pristine);
+      const managed = (await api.getInstalledExtensions({ homeDirOverride: mockHome })).items.find(i => i.scopeId === "codex-user" && i.slug === "imagegen");
+      assert(managed?.readonly && managed.version === "built-in");
+      assert.strictEqual(managed.description, longDesc);
+      let fetched = 0;
+      const fetchImpl = async url => { if (String(url).includes("imagegen")) fetched++; return mockFetch(); };
+      const checked = await api.checkInstalledSkillUpdates({ homeDirOverride: mockHome, fetchImpl });
+      assert.strictEqual(checked.results[managed.id], undefined);
+      assert.strictEqual(fetched, 0);
+      const payload = { scopeId: "codex-user", skillDirPath: managedDir, repoFullName: "owner/repo", skillPath: "skills/imagegen/SKILL.md" };
+      assert.strictEqual((await api.updateInstalledSkill(payload, { homeDirOverride: mockHome, fetchImpl })).ok, false);
+      assert.strictEqual(fs.readFileSync(file, "utf8"), pristine);
+      assert(!fs.existsSync(path.join(managedDir, ".skill-meta.json")));
+      assert.strictEqual((await api.removeInstalledSkill(managedDir, "codex-user", { homeDirOverride: mockHome })).ok, false);
+      const synced = api.syncSkillToScopes(file, ["aionui-user"], { homeDirOverride: mockHome });
+      assert(synced.ok);
+      assert.strictEqual(fs.readFileSync(synced.synced[0].path, "utf8"), pristine);
+      api.writeCfg({ customSkillDirs: [{ path: path.dirname(managedDir), label: "Managed alias" }] });
+      assert.strictEqual((await api.updateInstalledSkill({ ...payload, scopeId: "custom-0" }, { homeDirOverride: mockHome, fetchImpl })).ok, false);
+      const alias = path.join(tmpDir, "managed-alias");
+      fs.symlinkSync(path.dirname(managedDir), alias, process.platform === "win32" ? "junction" : "dir");
+      api.writeCfg({ customSkillDirs: [{ path: alias, label: "Alias" }] });
+      const newTarget = path.join(alias, "new-skill");
+      assert.strictEqual((await api.updateInstalledSkill({ ...payload, scopeId: "custom-0", skillDirPath: newTarget }, { homeDirOverride: mockHome, fetchImpl })).ok, false);
+      assert(!fs.existsSync(newTarget), "Nonexistent target under a managed alias must remain untouched");
+      assert(preSrc.includes('const upd = !it.readonly ? extSkillUpdates[it.id] || null : null;'));
+      console.log("[14] Managed .system: no compare/update/delete; custom scope guarded; sync-out allowed: PASS");
+
+      const handlers = new Map(), requests = [];
+      aionSuiteMain({ userDataDir: path.join(tmpDir, "translation"), isTrustedSender: () => true,
+        ipcMain: { removeHandler() {}, handle: (name, fn) => handlers.set(name, fn) } });
+      global.fetch = async url => {
+        const q = new URL(url).searchParams.get("q"); requests.push(q);
+        return { ok: true, json: async () => [[["繁體翻譯 " + q]]] };
+      };
+      const tr = handlers.get("aion-suite:translate");
+      const docsDesc = "Read OpenAI documentation and configure the app. ".repeat(20) + "DOCS_END";
+      const result = await tr({}, [longDesc, docsDesc], "zh-TW");
+      assert(result.translations.every(t => t.includes("繁體翻譯")));
+      assert(result.translations[0].endsWith("IMAGE_END"));
+      assert(result.translations[1].endsWith("DOCS_END"));
+      let requestIndex = 0;
+      for (const original of [longDesc, docsDesc]) {
+        let offset = 0;
+        while (offset < original.length) {
+          const chunk = requests[requestIndex++];
+          assert.strictEqual(chunk, original.slice(offset, offset + chunk.length));
+          offset += chunk.length;
+          assert(!(offset < original.length && /[A-Za-z0-9_-]/.test(original[offset - 1]) && /[A-Za-z0-9_-]/.test(original[offset])), "No split inside an ASCII word");
+        }
+      }
+      const count = requests.length;
+      await tr({}, [longDesc, docsDesc], "zh-TW");
+      assert.strictEqual(requests.length, count);
+      const retryText = "Retry failed translation without caching originals. ".repeat(12).trim();
+      global.fetch = async () => ({ ok: false, status: 429 });
+      const failed = await tr({}, [retryText], "zh-TW");
+      assert.strictEqual(failed.translations[0], retryText);
+      assert(failed.rateLimited);
+      global.fetch = async url => ({ ok: true, json: async () => [[["重試成功 " + new URL(url).searchParams.get("q")]]] });
+      assert((await tr({}, [retryText], "zh-TW")).translations[0].includes("重試成功"));
+      assert(preSrc.includes('tr.translations[idx] !== it.description'));
+      assert(preSrc.includes('.as-row-title{line-height:1.5;padding-block:1px;'));
+      console.log("[15] Long descriptions: full-word translation, cache/retry, title CSS guard: PASS");
+    } finally {
+      global.fetch = priorFetch;
+      if (priorHome === undefined) delete process.env.CODEX_HOME;
+      else process.env.CODEX_HOME = priorHome;
+    }
   } finally {
     fs.rmSync(tmpDir, { recursive: true, force: true });
   }

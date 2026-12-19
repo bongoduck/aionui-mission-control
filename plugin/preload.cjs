@@ -121,7 +121,7 @@ function initMissionControlPreload(host) {
       .as-row:hover{border-color:rgba(15,23,42,.11);box-shadow:0 2px 6px rgba(15,23,42,.04)}
       body[arco-theme="dark"] .as-row:hover,[data-theme="dark"] .as-row:hover{border-color:rgba(255,255,255,.14)}
       .as-row-main{min-width:0;flex:1;overflow:hidden}
-      .as-row-title{font-size:14px;font-weight:600;color:var(--color-text-1,#1d2129);display:flex;align-items:center;gap:8px;min-width:0}
+      .as-row-title{line-height:1.5;padding-block:1px;font-size:14px;font-weight:600;color:var(--color-text-1,#1d2129);display:flex;align-items:center;gap:8px;min-width:0}
       .as-row-title-txt{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0;flex:0 1 auto}
       .as-row-sub{font-size:12.5px;color:var(--color-text-2,#5c6470);margin-top:4px;line-height:1.55}
       .as-row-en{font-size:11.5px;color:var(--text-secondary,var(--color-text-2,#64748b));margin-top:3px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
@@ -1044,7 +1044,7 @@ function initMissionControlPreload(host) {
     const tr = await invoke("translate", need.map(i => i.description), currentLang);
     extRateLimited = Boolean(tr?.rateLimited);
     if (tr?.ok) {
-      need.forEach((it, idx) => { it.descriptionTr = tr.translations[idx] || it.description; });
+      need.forEach((it, idx) => { it.descriptionTr = tr.translations[idx] && tr.translations[idx] !== it.description ? tr.translations[idx] : ""; });
       renderExtList(pane);
     }
   }
@@ -1151,7 +1151,7 @@ function initMissionControlPreload(host) {
       body.innerHTML = !instSlice.length ? `<div class="as-empty">${esc(t("extNoInstalled"))}</div>` : instSlice.map(it => {
         const hasDiff = it.descriptionTr && it.descriptionTr !== it.description;
         const desc = (suiteCfg.autoTranslate && !extShowOrig.has(it.id) && hasDiff ? it.descriptionTr : it.description) || t("noDesc");
-        const upd = extSkillUpdates[it.id] || null;
+        const upd = !it.readonly ? extSkillUpdates[it.id] || null : null;
         const updTag = upd?.status === "update-available"
           ? ` <span class="as-tag warn">${esc(t("updateAvailTag"))}</span>`
           : upd?.status === "up-to-date"

@@ -82,6 +82,8 @@ Powered by [`aionui-plugin-loader`](https://github.com/bongoduck/aionui-plugin-l
 > [!IMPORTANT]
 > **Security & Privacy**: Configured AionUI API keys stay strictly inside Electron's main process and are never sent to the renderer. All IPC handlers enforce `senderFrame` origin checks, and Extension Hub imports only plain-markdown `SKILL.md` files.
 
+CLI-managed `.system` skills are read-only update targets and remain available as sync sources. See the [managed Skill update and description policy](docs/skill-update-policy.md) for translation, testing and installation boundaries.
+
 ---
 
 ## Quick Start

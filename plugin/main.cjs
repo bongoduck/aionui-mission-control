@@ -933,6 +933,7 @@ function aionMissionControlMain({ app, appPath, ipcMain, shell, httpRequest, use
   }
 
   // ---- 4. Dynamic System-Language Translation with Disk Cache & Real Failure-Only Rate-Limit Detection ----
+  const TRANS_CACHE_VERSION = "v2::";
   const transCachePath = path.join(suiteDataDir, "trans-cache.json");
   const transCache = new Map();
   let transCacheDirty = false;
@@ -1026,12 +1027,25 @@ function aionMissionControlMain({ app, appPath, ipcMain, shell, httpRequest, use
     if (!clean) return "";
     const code = i18n.getTranslateCode(targetLang);
     if (looksAlreadyInTargetLang(clean, code)) return clean;
-    const key = `${code}::${clean}`;
+    const key = `${TRANS_CACHE_VERSION}${code}::${clean}`;
     if (transCache.has(key)) return transCache.get(key);
     const chunks = [];
-    for (let i = 0; i < Math.min(clean.length, 1600); i += 480) chunks.push(clean.slice(i, i + 480));
+    let remaining = Array.from(clean);
+    while (remaining.length) {
+      let end = Math.min(480, remaining.length);
+      if (end < remaining.length && /[A-Za-z0-9_-]/.test(remaining[end - 1]) && /[A-Za-z0-9_-]/.test(remaining[end])) {
+        const boundary = remaining.slice(0, end).join("").search(/\s+\S*$/);
+        if (boundary > 0) end = boundary + 1;
+      }
+      chunks.push(remaining.splice(0, end).join(""));
+    }
     const out = [];
-    for (const c of chunks) out.push(await translateChunk(c, code));
+    for (const c of chunks) {
+      const translated = await translateChunk(c, code);
+      // Never cache a partial translation when a chunk failed.
+      if (translated.trim() === c.trim()) return clean;
+      out.push(translated);
+    }
     const tr = out.join("\n").trim() || clean;
     if (tr !== clean) {
       if (transCache.size > 900) transCache.clear();
@@ -1216,11 +1230,24 @@ function aionMissionControlMain({ app, appPath, ipcMain, shell, httpRequest, use
     });
   }
 
+  // CLI-managed .system skills are sources for sync only, never update targets.
+  // Resolve aliases too, so custom scopes cannot bypass the managed-directory rule.
+  function isSystemSkillDir(dir) {
+    let resolved = path.resolve(dir);
+    const tail = [];
+    while (!fs.existsSync(resolved) && path.dirname(resolved) !== resolved) {
+      tail.unshift(path.basename(resolved));
+      resolved = path.dirname(resolved);
+    }
+    try { resolved = path.join(fs.realpathSync(resolved), ...tail); } catch {}
+    return resolved.split(/[\\/]+/).some(part => part.toLowerCase() === ".system");
+  }
+
   function parseSkillFrontmatter(mdPath, fallbackName) {
     let name = fallbackName;
     let desc = "";
     try {
-      const head = fs.readFileSync(mdPath, "utf8").slice(0, 2000);
+      const head = fs.readFileSync(mdPath, "utf8");
       const fm = head.match(/^---\r?\n([\s\S]*?)\r?\n---/);
       const block = fm ? fm[1] : head.slice(0, 800);
       const nm = block.match(/^name:\s*(.+)$/im);
@@ -1242,7 +1269,7 @@ function aionMissionControlMain({ app, appPath, ipcMain, shell, httpRequest, use
       }
       if (!desc) {
         const bodyLine = head.replace(/^---[\s\S]*?---\r?\n?/, "").split(/\r?\n/).find(l => l.trim() && !l.trim().startsWith("#"));
-        if (bodyLine) desc = bodyLine.trim().slice(0, 180);
+        if (bodyLine) desc = bodyLine.trim();
       }
     } catch {}
     return { name: name || fallbackName, description: desc };
@@ -1279,9 +1306,9 @@ function aionMissionControlMain({ app, appPath, ipcMain, shell, httpRequest, use
               source: scope.label,
               scopeId: scope.id,
               scopeGroup: scope.group,
-              readonly: scope.readonly,
+              readonly: scope.readonly || isSystemSkillDir(sub),
               category: "skill",
-              version: scope.readonly ? "built-in" : "local",
+              version: scope.readonly || isSystemSkillDir(sub) ? "built-in" : "local",
               description: meta.description,
               path: sub,
               skillFile: md,
@@ -1683,6 +1710,7 @@ function aionMissionControlMain({ app, appPath, ipcMain, shell, httpRequest, use
     if (!targetDir.toLowerCase().startsWith(base.toLowerCase() + path.sep) || targetDir.toLowerCase() === base.toLowerCase()) {
       return { ok: false, error: "Refused path outside target skill scope" };
     }
+    if (isSystemSkillDir(targetDir)) return { ok: false, error: "CLI-managed .system skills cannot be updated" };
     const repoFullName = String(req.repoFullName || "").trim();
     const branch = String(req.branch || "main").trim();
     const skillPath = String(req.skillPath || "").trim().replace(/^\/+/, "");
@@ -1726,6 +1754,7 @@ function aionMissionControlMain({ app, appPath, ipcMain, shell, httpRequest, use
     if (!target.toLowerCase().startsWith(base.toLowerCase() + path.sep) || target.toLowerCase() === base.toLowerCase()) {
       return { ok: false, error: "Refused path outside target skill scope" };
     }
+    if (isSystemSkillDir(target)) return { ok: false, error: "CLI-managed .system skills cannot be deleted" };
     if (!fs.existsSync(target)) return { ok: false, error: "Skill folder no longer exists" };
     try {
       if (shell && typeof shell.trashItem === "function") {
@@ -2055,7 +2084,7 @@ function aionMissionControlMain({ app, appPath, ipcMain, shell, httpRequest, use
       for (let i = 0; i < out.length; i++) {
         const clean = out[i].trim();
         if (!clean || looksAlreadyInTargetLang(clean, code)) continue;
-        const key = `${code}::${clean}`;
+        const key = `${TRANS_CACHE_VERSION}${code}::${clean}`;
         if (transCache.has(key)) { out[i] = transCache.get(key); continue; }
         pendingIdx.push(i);
       }
@@ -2065,7 +2094,7 @@ function aionMissionControlMain({ app, appPath, ipcMain, shell, httpRequest, use
         let batchLen = 0;
         const flushBatch = async () => {
           if (!batch.length) return;
-          const joined = batch.map(idx => out[idx].trim().slice(0, 460)).join(SEP);
+          const joined = batch.map(idx => out[idx].trim()).join(SEP);
           const tr = await translateChunk(joined, code);
           const parts = tr.split(/\s*@@\s*AIONSEP\s*@@\s*/i);
           if (parts.length === batch.length) {
@@ -2075,7 +2104,7 @@ function aionMissionControlMain({ app, appPath, ipcMain, shell, httpRequest, use
               out[idx] = val;
               if (val !== orig) {
                 if (transCache.size > 900) transCache.clear();
-                transCache.set(`${code}::${orig}`, val);
+                transCache.set(`${TRANS_CACHE_VERSION}${code}::${orig}`, val);
                 scheduleSaveTransCache();
               }
             });
@@ -2090,7 +2119,13 @@ function aionMissionControlMain({ app, appPath, ipcMain, shell, httpRequest, use
           batchLen = 0;
         };
         for (const idx of pendingIdx) {
-          const itemLen = Math.min(out[idx].trim().length, 460) + SEP.length;
+          if (out[idx].trim().length > 460) {
+            await flushBatch();
+            if (lastTransRateLimited) break;
+            out[idx] = await translateText(out[idx], lang);
+            continue;
+          }
+          const itemLen = out[idx].trim().length + SEP.length;
           if (batch.length && batchLen + itemLen > 1400) await flushBatch();
           if (lastTransRateLimited) break;
           batch.push(idx);
